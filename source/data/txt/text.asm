@@ -23,7 +23,7 @@ TEXT_MENU_HEADER:
 ; Copyright
 TEXT_MAIN_MENU_COPYRIGHT:
 	db	" (c) 2027 BY CESAR RINCON", $0D, $0A
-	db	" msx-diagnostics.nightfoxandco.com", $0D, $0A
+	db	" msx-diagnostics-v2.nightfoxandco.com", $0D, $0A
 	db	$00
 
 
