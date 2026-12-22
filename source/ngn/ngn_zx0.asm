@@ -1,91 +1,108 @@
-;***********************************************************
+;*******************************************************************************
 ;
-;	N'gine para MSX Asm Z80
-;	Version 1.0.0-beta
+;   N'gine for MSX (Z80 Assembly)
+;   Version 1.0.1
 ;
-;	(C) 2027 Cesar Rincon "NightFox"
-;	https://nightfoxandco.com
+;   (C) 2027 Cesar Rincon "NightFox"
+;   https://nightfoxandco.com
+;   contact@nightfoxandco.com
 ;
-;	Descompresion de datos ZX0 (Einar Saukas - Standard 68B)
+;   Licensed under the MIT License
+;   Compile with asMSX 1.2 or higher (https://github.com/Fubukimaru/asMSX)
 ;
-;***********************************************************
+;   Module: ZX0 Decompressor (Standard 68-byte routine by Einar Saukas)
+;
+;*******************************************************************************
 
 
 
-; ----------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; NGN_ZX0_DECOMPRESS
-; Decompresses ZX0 stream from ROM/RAM into RAM buffer
-; HL = Compressed data address (source)
-; DE = Uncompressed data destination address (RAM)
-; Exit:
-;   HL = Address right after compressed stream
-;   DE = Address right after uncompressed data
-; Modifies AF, BC, DE, HL
-; ----------------------------------------------------------
+; ------------------------------------------------------------------------------
+; Purpose:
+;   Decompresses a forward ZX0-compressed data stream from ROM or RAM into a
+;   writable RAM destination buffer.
+;
+; Input:
+;   HL = Source address of ZX0-compressed data
+;   DE = Destination address in writable RAM
+;
+; Output:
+;   HL = Address immediately after the compressed input stream
+;   DE = Address immediately after the decompressed output data
+;
+; Modifies:
+;   AF, BC, DE, HL
+;
+; Notes:
+;   - Uses up to 4 bytes of stack space during execution.
+;   - Destination buffer must reside in RAM (cannot target VRAM directly) and
+;     must not overlap with unread compressed input bytes.
+; ------------------------------------------------------------------------------
 
 NGN_ZX0_DECOMPRESS:
 
-	ld bc, $FFFF			; Preserve default offset 1
-	push bc
-	inc bc
-	ld a, $80
+    ld bc, $FFFF                        ; Initialize default offset (-1)
+    push bc
+    inc bc                              ; BC = 0
+    ld a, $80                           ; Initialize bit-stream sentinel
 
 @@LITERALS:
-	call @@ELIAS			; Obtain literal length
-	ldir					; Copy literals
-	add a, a				; Copy from last offset or new offset?
-	jr c, @@NEW_OFFSET
-	call @@ELIAS			; Obtain copy length
+    call @@ELIAS                        ; Obtain literal run length
+    ldir                                ; Copy literal bytes to destination
+    add a, a                            ; Next token: copy from last or new offset?
+    jr c, @@NEW_OFFSET
+    call @@ELIAS                        ; Obtain match copy length
 
 @@COPY:
-	ex [sp], hl				; Preserve source, restore offset
-	push hl					; Preserve offset
-	add hl, de				; Calculate destination - offset
-	ldir					; Copy from offset
-	pop hl					; Restore offset
-	ex [sp], hl				; Preserve offset, restore source
-	add a, a				; Copy from literals or new offset?
-	jr nc, @@LITERALS
+    ex [sp], hl                         ; Preserve source pointer; HL = negative offset
+    push hl                             ; Preserve offset on stack
+    add hl, de                          ; HL = destination - offset
+    ldir                                ; Copy matched bytes
+    pop hl                              ; Restore offset
+    ex [sp], hl                         ; Restore source pointer; keep offset on stack
+    add a, a                            ; Next token: literals or new offset?
+    jr nc, @@LITERALS
 
 @@NEW_OFFSET:
-	pop bc					; Discard last offset
-	ld c, $FE				; Prepare negative offset
-	call @@ELIAS_LOOP
-	inc c
-	ret z					; Check end marker (HL and DE point after streams)
-	ld b, c
-	ld c, [hl]				; Obtain offset LSB
-	inc hl
-	rr b					; Last offset bit becomes first length bit
-	rr c
-	push bc					; Preserve new offset
-	ld bc, 1				; Obtain length
-	call nc, @@ELIAS_BACKTRACK
-	inc bc
-	jr @@COPY
+    pop bc                              ; Discard previous offset
+    ld c, $FE                           ; Prepare negative offset high byte
+    call @@ELIAS_LOOP
+    inc c
+    ret z                               ; End-of-stream marker reached
+    ld b, c
+    ld c, [hl]                          ; Fetch offset LSB
+    inc hl
+    rr b                                ; Last offset bit becomes first length bit
+    rr c
+    push bc                             ; Save new negative offset
+    ld bc, 1                            ; Base match length = 1
+    call nc, @@ELIAS_BACKTRACK
+    inc bc                              ; Adjust match length (+1)
+    jr @@COPY
 
 @@ELIAS:
-	inc c					; Interlaced Elias gamma coding
+    inc c                               ; Interlaced Elias gamma decoding
 
 @@ELIAS_LOOP:
-	add a, a
-	jr nz, @@ELIAS_SKIP
-	ld a, [hl]				; Load another group of 8 bits
-	inc hl
-	rla
+    add a, a
+    jr nz, @@ELIAS_SKIP
+    ld a, [hl]                          ; Fetch next 8 bits from input stream
+    inc hl
+    rla                                 ; Shift MSB out and sentinel into bit 0
 
 @@ELIAS_SKIP:
-	ret c
+    ret c
 
 @@ELIAS_BACKTRACK:
-	add a, a
-	rl c
-	rl b
-	jr @@ELIAS_LOOP
+    add a, a
+    rl c
+    rl b
+    jr @@ELIAS_LOOP
 
 
 
-;***********************************************************
-; Fin del archivo
-;***********************************************************
+;*******************************************************************************
+; End of File
+;*******************************************************************************
 NGN_ZX0_EOF:

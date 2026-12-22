@@ -1,148 +1,161 @@
-;***********************************************************
+;*******************************************************************************
 ;
-;	N'gine para MSX Asm Z80
-;	Version 1.0.0-beta
+;   N'gine for MSX (Z80 Assembly)
+;   Version 1.0.1
 ;
-;	(C) 2027 Cesar Rincon "NightFox"
-;	https://nightfoxandco.com
+;   (C) 2027 Cesar Rincon "NightFox"
+;   https://nightfoxandco.com
+;   contact@nightfoxandco.com
 ;
-;	Rutinas de acceso al teclado
+;   Licensed under the MIT License
+;   Compile with asMSX 1.2 or higher (https://github.com/Fubukimaru/asMSX)
 ;
-;***********************************************************
+;   Module: MSX Keyboard Matrix Scanner
+;
+;*******************************************************************************
 
 
 
-; ----------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; NGN_KEYBOARD_READ
-; Lee las teclas definidas
-; Modifica A, BC, DE, HL
-; ----------------------------------------------------------
+; ------------------------------------------------------------------------------
+; Purpose:
+;   Scans all 11 rows (88 keys) of the MSX keyboard matrix via PPI ports
+;   $AA/$A9, updates each key variable (NGN_KEY_0 through NGN_KEY_NUM_PERIOD)
+;   plus the aggregate NGN_KEY_ANY flag with 4-bit edge/held state machines,
+;   and clears the BIOS keyboard buffer via KILBUF.
+;
+; Input:
+;   None
+;
+; Output:
+;   Updates all 89 NGN_KEY_* state bytes in RAM:
+;     Bit 0 (NGN_KEY_STATE_HELD)  : Key is currently held
+;     Bit 1 (NGN_KEY_STATE_PRESS) : Key was newly pressed this frame
+;     Bit 2 (NGN_KEY_STATE_UP)    : Key was newly released this frame
+;     Bit 3 (NGN_KEY_STATE_LAST)  : Internal previous-frame state
+;
+; Modifies:
+;   AF, BC, DE, HL
+;
+; Notes:
+;   - Reads each matrix row once (11 port reads total instead of 88) and only
+;     disables interrupts briefly around each PPI row select/read pair.
+;   - Preserves bits 4-7 of PPI Port C ($AA) (cassette motor, CAPS LED, click).
+;   - Leaves interrupts enabled (EI).
+; ------------------------------------------------------------------------------
 
 NGN_KEYBOARD_READ:
 
-	; Deshabilita las interrupciones
-	di
+    ld hl, NGN_KEY_0                    ; Pointer to first matrix key variable
+    ld d, $00                           ; Aggregate NGN_KEY_ANY flag ($00 = none)
+    ld b, 0                             ; Row index (0-10)
 
-	; Resetea el registro de estado para NGN_KEY_ANY
-	ld d, $00
+    @@ROW_LOOP:
+        ; Select row B and read all 8 column bits atomically
+        di
+        in a, [NGN_PORT_PPI_CTRL]       ; Read PPI Port C ($AA)
+        and $F0                         ; Preserve bits 4-7 (motor, CAPS LED, click)
+        or b                            ; Select row 0-10 in bits 0-3
+        out [NGN_PORT_PPI_CTRL], a
+        in a, [NGN_PORT_PPI_KBD_IN]     ; Read PPI Port B ($A9), active-low bits 0-7
+        ei
 
-	; Lee los 8 bits de las 11 filas de la matriz del teclado
-	ld hl, NGN_KEY_0			; Puntero donde esta la primera tecla
-	ld bc, $0000				; Reset de fila y BIT
-	@@ROW_LOOP:
-		ld c, 1					; Reset del BIT
-		@@BIT_LOOP:
-			call @@GET_KEY		; Actualiza el estado de la tecla
-			inc hl				; Siguiente tecla
-			ld a, c
-			cp $80				; Si has leido el bit 7,
-			jr z, @@NEXT_ROW	; lee la siguiente fila
-			sla c				; Siguiente BIT
-			jr @@BIT_LOOP
-		@@NEXT_ROW:
-			inc b				; Siguiente fila
-			ld a, b
-			cp 11				; Si ya se han leido todas las filas
-			jr nz, @@ROW_LOOP	; Si no, siguiente fila
+        ld e, a                         ; E = raw row byte
+        cp $FF                          ; Any key pressed in this row?
+        jr z, @@SCAN_ROW_BITS
+        ld d, $FF                       ; Mark NGN_KEY_ANY as active
 
-	; Habilita las interrupciones
-	ei
+        @@SCAN_ROW_BITS:
+        ld c, 8                         ; 8 keys per row
+        @@BIT_LOOP:
+            rrc e                       ; Shift bit 0 into Carry (0 = pressed, 1 = released)
+            jr nc, @@KEY_HELD
 
-	; Actualiza el estado de NGN_KEY_ANY
-	call @@KEY_ANY
-		
-	; Limpia el buffer del teclado con la rutina de BIOS [KILBUF]
-	jp $0156
+            ; Key is released
+            ld a, [hl]
+            and NGN_KEY_STATE_LAST
+            jr z, @@KEY_IDLE
+            ld [hl], NGN_INPUT_RELEASED ; Transitioned held -> released (0100b)
+            jr @@NEXT_BIT
 
-	; El RET lo aplica la propia rutina de BIOS
+            @@KEY_IDLE:
+            ld [hl], NGN_INPUT_IDLE     ; Remained released (0000b)
+            jr @@NEXT_BIT
 
+            ; Key is pressed
+            @@KEY_HELD:
+            ld a, [hl]
+            and NGN_KEY_STATE_LAST
+            jr z, @@KEY_PRESS
+            ld [hl], NGN_INPUT_HELD     ; Remained held (1001b)
+            jr @@NEXT_BIT
 
+            @@KEY_PRESS:
+            ld [hl], NGN_INPUT_PRESSED  ; Newly pressed this frame (1011b)
 
-	
+            @@NEXT_BIT:
+            inc hl                      ; Advance to next key variable
+            dec c
+            jr nz, @@BIT_LOOP
 
-	; @@GET_KEY
-	; Lee el estado de la tecla solicitada usando los puertos $A9 y $AA
-	; Usa el registro BC para pasar la fila (B) y el BIT (C)
-	; Usa el registro HL para la direccion de la variable asignada a cada tecla
+        inc b                           ; Next keyboard row
+        ld a, b
+        cp NGN_KBD_ROWS                 ; Finished all 11 rows?
+        jr nz, @@ROW_LOOP
 
-	@@GET_KEY:
-	
-		in a, [$AA]			; Lee el contenido del selector de filas
-		and $F0				; Manten los datos de los BITs 4 a 7 (resetea los bits 0 a 3)
-		or b				; Indica la fila
-		out [$AA], a		; y seleccionala
-		in a, [$A9]			; Lee el contenido de la fila
-		and c				; Lee el estado de la tecla segun el registro C
-		jr z, @@KEY_HELD	; En caso de que se haya pulsado, salta
-
-		; Si no se ha pulsado
-		ld a, [hl]
-		and $08				; Pero lo estabas
-		jr z, @@NO_KEY
-		ld [hl], $04		; B0100
-		ret
-
-		; La tecla no se ha pulsado ni estaba pulsada
-		@@NO_KEY:
-		ld [hl], $00		; B0000
-		ret
-
-		; Si se ha pulsado
-		@@KEY_HELD:
-		; Actualiza el estado de NGN_KEY_ANY
-		ld d, $FF
-		; Analiza si la pulsacion es nueva
-		ld a, [hl]			; Carga el estado anterior
-		and $08				; Si no estava pulsada...
-		jr z, @@KEY_PRESS	; Salta a NEW PRESS
-		ld [hl], $09		; Si ya estava pulsada, B1001
-		ret
-
-		; Si era una nueva pulsacion
-		@@KEY_PRESS:
-		ld [hl], $0B		; B1011
-		ret
+    ; Update NGN_KEY_ANY and flush BIOS keyboard buffer
+    call @@UPDATE_KEY_ANY
+    jp KILBUF                           ; BIOS $0156: clear key buffer & return
 
 
 
-	; Actualiza el estado de  NGN_KEY_ANY
-	@@KEY_ANY:
+; ------------------------------------------------------------------------------
+; @@UPDATE_KEY_ANY (Internal Helper)
+; ------------------------------------------------------------------------------
+; Purpose:
+;   Updates the 4-bit state machine for NGN_KEY_ANY based on D.
+;
+; Input:
+;   D = $00 if no key is pressed, $FF if at least one key is pressed
+;
+; Modifies:
+;   AF, HL
+; ------------------------------------------------------------------------------
 
-		ld hl, NGN_KEY_ANY		; Apunta a la tecla
+@@UPDATE_KEY_ANY:
 
-		; Analiza si hay pulsacion
-		ld a, d
-		cp $FF
-		jr z, @@KEY_ANY_HELD	; Hay pulsacion
+    ld hl, NGN_KEY_ANY
+    ld a, d
+    or a
+    jr nz, @@ANY_HELD
 
-		; Si no se ha pulsado
-		ld a, [hl]
-		and $08					; Pero lo estabas
-		jr z, @@KEY_ANY_NONE
-		ld [hl], $04			; B0100
-		ret
+    ; No key pressed
+    ld a, [hl]
+    and NGN_KEY_STATE_LAST
+    jr z, @@ANY_IDLE
+    ld [hl], NGN_INPUT_RELEASED
+    ret
 
-		; No se ha pulsado ni no estaba
-		@@KEY_ANY_NONE:
-		ld [hl], $00			; B0000
-		ret
+    @@ANY_IDLE:
+    ld [hl], NGN_INPUT_IDLE
+    ret
 
-		; Si se ha pulsado
-		@@KEY_ANY_HELD:
-		ld a, [hl]				; Carga el estado anterior
-		and $08					; Si no estava pulsada...
-		jr z, @@KEY_ANY_PRESS	; Salta a NEW PRESS
-		ld [hl], $09			; B1001
-		ret
+    ; At least one key pressed
+    @@ANY_HELD:
+    ld a, [hl]
+    and NGN_KEY_STATE_LAST
+    jr z, @@ANY_PRESS
+    ld [hl], NGN_INPUT_HELD
+    ret
 
-		; Si era una nueva pulsacion
-		@@KEY_ANY_PRESS:
-		ld [hl], $0B			; B1011
-		ret
+    @@ANY_PRESS:
+    ld [hl], NGN_INPUT_PRESSED
+    ret
 
 
 
-;***********************************************************
-; Fin del archivo
-;***********************************************************
+;*******************************************************************************
+; End of File
+;*******************************************************************************
 NGN_KEYBOARD_EOF:

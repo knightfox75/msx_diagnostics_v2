@@ -16,9 +16,6 @@
 ; ----------------------------------------------------------
 FUNCTION_DISK_TEST_MENU:
 
-	; Disable H.KEYI patch so H.TIMI stops motor during Disk-ROM calls
-	call NGN_SYSTEM_FD9A_PATCH_OFF
-
 	@@MENU_REDRAW:
 	ld a, 1
 	ld [(NGN_RAM_BUFFER + FDD_MENU_OPT)], a
@@ -106,17 +103,14 @@ FUNCTION_DISK_TEST_MENU:
 		call DSKTEST_DRIVE_LOOP
 		jp @@MENU_REDRAW
 
-		; Cancel exits to Page 2 menu
+		; Cancel exits to Page 3 menu
 		@@CHK_CANCEL:
 		ld a, [SYSKEY_CANCEL]
 		and $02
-		jr nz, @@EXIT
+		ret nz
 
-		halt
+		call NGN_SYSTEM_WAIT_VSYNC
 		jp @@LOOP
-
-	@@EXIT:
-	jp NGN_SYSTEM_FD9A_PATCH_ON
 
 
 	@@PRINT_MENU_CURSOR:
@@ -170,7 +164,7 @@ FUNCTION_DISK_TEST_RUN:
 		ld a, [SYSKEY_CANCEL]
 		and $02
 		ret nz
-		halt
+		call NGN_SYSTEM_WAIT_VSYNC
 		jr @@CONF_LOOP
 
 	; Read Sector 0 to detect floppy geometry
@@ -390,7 +384,7 @@ DSKTEST_WAIT_KEY_ONLY:
 		ld a, [SYSKEY_CANCEL]
 		and $02
 		ret nz
-		halt
+		call NGN_SYSTEM_WAIT_VSYNC
 		jr @@LOOP
 
 

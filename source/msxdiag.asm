@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.0
+;   Version 2.0.1
 ;	ASM Z80 MSX
 ;
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -31,93 +31,18 @@
 ; Compilation target directive (32KB ROM only)
 ; ----------------------------------------------------------
 
+OUTPUT_FORMAT_ROM = 2					; ROM target ID required by N'gine v1.0.0
 .INCLUDE "formats/f_rom.asm"			; 32KB ROM cartridge
 
 
 
-;***********************************************************
-; Program
-;***********************************************************
+; ----------------------------------------------------------
+; Constants & ROM Bootstrap (must reside in Page 1 $4000-$7FFF)
+; ----------------------------------------------------------
 
-PROGRAM_START_ADDRESS:
-
-	; Guard against double INIT call on mirrored cartridges
-	ld a, [$FEDA]
-	cp $F7
-	jr nz, @@INSTALL_HSTKE
-	ld hl, [$FEDC]
-	ld de, PROGRAM_POST_BOOT
-	or a
-	sbc hl, de
-	ret z
-
-	; Detect cartridge Page 1 Slot ID (ExxxSSPP) via RSLREG, EXPTBL and SLTTBL
-	@@INSTALL_HSTKE:
-	call $0138					; [RSLREG]
-	rrca
-	rrca
-	and $03
-	ld c, a
-	ld b, 0
-	ld hl, $FCC1				; [EXPTBL]
-	add hl, bc
-	ld a, [hl]
-	and $80
-	jr z, @@SLOT_ID_READY
-	or c
-	ld c, a
-	inc hl
-	inc hl
-	inc hl
-	inc hl						; [SLTTBL] ($FCC5 + primary slot)
-	ld a, [hl]
-	and $0C
-	or c
-	ld c, a
-
-	@@SLOT_ID_READY:
-	ld a, c
-	ld [ROM_SLOT_ID], a
-
-	; Install H.STKE ($FEDA) 5-byte inter-slot trampoline and return to BIOS
-	di
-	ld hl, $FEDA
-	ld [hl], $F7				; RST $30
-	inc hl
-	ld [hl], a					; Cartridge Slot ID
-	inc hl
-	ld de, PROGRAM_POST_BOOT
-	ld [hl], e
-	inc hl
-	ld [hl], d
-	inc hl
-	ld [hl], $C9				; RET
-	ei
-	ret
-
-
-PROGRAM_POST_BOOT:
-
-	; Restore H.STKE, move SP from $C200 (inside NGN_RAM_BUFFER) to HIMEM, map Page 2
-	di
-	ld a, $C9
-	ld [$FEDA], a
-	ld hl, [$FC4A]				; [HIMEM]
-	ld sp, hl
-	ld a, [ROM_SLOT_ID]
-	ld h, $80					; Map Page 2 ($8000-$BFFF)
-	call $0024					; [ENASLT]
-	ei
-
-	jp FUNCTION_MAIN
-
-
-	; ----------------------------------------------------------
-	; Definicion de constantes
-	; ----------------------------------------------------------
-
-	.INCLUDE "ngn/ngn_consts.asm"	; Constantes de N'gine
-	.INCLUDE "prog/consts.asm"		; Constantes del programa
+.INCLUDE "ngn/ngn_consts.asm"			; N'gine constants
+.INCLUDE "prog/consts.asm"				; Program constants
+.INCLUDE "ngn/ngn_boot.asm"				; Entry point & H.STKE slot/stack bootstrap
 
 
 

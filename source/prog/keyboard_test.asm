@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.0
+;   Version 2.0.1
 ;	ASM Z80 MSX
 ;	Test del teclado
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -61,8 +61,8 @@ FUNCTION_KEYBOARD_TEST_WAIT_FREE_KEYS:
 		and $02					; Detecta "KEY DOWN"
 		ret nz					; Vuelve al menu principal si se pulsa
 
-		; Espera el VSYNC
-		halt
+		; Wait for VDP VSYNC
+		call NGN_SYSTEM_WAIT_VSYNC
 
 		; Repite el bucle
 		jr @@LOOP
@@ -119,8 +119,8 @@ FUNCTION_KEYBOARD_TEST_RUN:
 		; Actualiza el sonido
 		call SFX_FUNCTION_UPDATE
 
-		; Espera el VSYNC
-		halt
+		; Wait for VDP VSYNC
+		call NGN_SYSTEM_WAIT_VSYNC
 
 		; Repite el bucle
 		jr @@LOOP

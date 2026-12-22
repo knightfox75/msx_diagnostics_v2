@@ -133,7 +133,7 @@ FUNCTION_VRAM_TEST_MENU:
 		and $02
 		ret nz
 
-		halt
+		call NGN_SYSTEM_WAIT_VSYNC
 		jp @@LOOP
 
 

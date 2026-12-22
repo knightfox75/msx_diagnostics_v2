@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.0
+;   Version 2.0.1
 ;   ASM Z80 MSX
 ;   Declaracion de variables
 ;   (C) 2027 Cesar Rincon "NightFox"
@@ -14,16 +14,15 @@
 
 ; --------------------------------------------------------------
 ; Declara las variables	del sistema	[VARIABLE]	[BYTES]
-; TOTAL 175 bytes
+; TOTAL 174 bytes
 ; --------------------------------------------------------------
 
 ; --------------------------------------------------------------
 ; Control variables
-; Total 2 bytes
+; Total 1 byte
 ; --------------------------------------------------------------
 
 FORCE_SET_SCREEN_0:         ds  1       ; Fuerza poner la pantalla en modo 0
-ROM_SLOT_ID:                ds  1       ; Cartridge Slot ID (ExxxSSPP)
 
 
 ; ----------------------------------------------------------

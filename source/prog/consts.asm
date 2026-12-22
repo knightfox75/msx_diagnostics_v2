@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.0
+;   Version 2.0.1
 ;   ASM Z80 MSX
 ;   Definicion de constantes
 ;   (C) 2027 Cesar Rincon "NightFox"
@@ -251,9 +251,9 @@ RAMTEST_TEMP_VAL                .EQU    $15         ; Variable temporal de 1 byt
 RAMTEST_EXP_MASK                .EQU    $16         ; Respaldo de subslots / auxiliar
 RAMTEST_ERR_LOG                 .EQU    $20         ; Buffer circular de errores (4 x 5 = 20 bytes)
 
-RAMTEST_STUB_ADDR               .EQU    $280        ; Zona en P3 para ejecutar el stub relocalizable (256 bytes)
-RAMTEST_LOG_ERR_ADDR            .EQU    $380        ; Zona en P3 para ejecutar RAMTEST_LOG_ERROR (128 bytes)
-RAMTEST_BACKUP_BUF              .EQU    $400        ; Buffer de respaldo de 1KB para modo exhaustivo (1024 bytes)
+RAMTEST_STUB_ADDR               .EQU    $240        ; Page 3 relocatable stub area (320 bytes: $240-$37F)
+RAMTEST_LOG_ERR_ADDR            .EQU    $380        ; Page 3 RAMTEST_LOG_ERROR area (128 bytes: $380-$3FF)
+RAMTEST_BACKUP_BUF              .EQU    $400        ; 1KB backup buffer for exhaustive mode (1024 bytes)
 
 @@RAM_TEST:
 

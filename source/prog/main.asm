@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.0
+;   Version 2.0.1
 ;	ASM Z80 MSX
 ;	Archivo principal
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -53,8 +53,9 @@ FUNCTION_EXIT:
 	; Ejecuta la rutina [ENASCR] para habilitar la pantalla
 	call $0044
 
-	; Reinicia el MSX en caso de que pase algo fuera de lo comun y se salga del programa (o se haya pulsado la tecla de salir)
-	call $0000		; (CHKRAM)
+	; Restore original BIOS H.TIMI hook and reset the MSX
+	call NGN_SYSTEM_VSYNC_HOOK_OFF
+	jp CHKRAM		; ($0000)
 
 
 

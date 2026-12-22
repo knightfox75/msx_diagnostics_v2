@@ -1,340 +1,292 @@
-;***********************************************************
+;*******************************************************************************
 ;
-;	N'gine para MSX Asm Z80
-;	Version 1.0.0-beta
+;   N'gine for MSX (Z80 Assembly)
+;   Version 1.0.1
 ;
-;	(C) 2027 Cesar Rincon "NightFox"
-;	https://nightfoxandco.com
+;   (C) 2027 Cesar Rincon "NightFox"
+;   https://nightfoxandco.com
+;   contact@nightfoxandco.com
 ;
-;	Rutinas de acceso al PSG
-;	(Programable Sound Generator)
+;   Licensed under the MIT License
+;   Compile with asMSX 1.2 or higher (https://github.com/Fubukimaru/asMSX)
 ;
-;***********************************************************
+;   Module: PSG (AY-3-8910 / YM2149) Sound & Joystick Port Access
+;
+;*******************************************************************************
 
 
 
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	$A0 = Reg Select	$A1 = Write Data	$A2 = Read Data
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;										Register Bits
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	Reg.	Function		7		6		5		4		3		2		1		0
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R0	Channel A Period	pa7		pa6		pa5		pa4		pa3		pa2		pa1		pa0
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R1	Channel A Period	-		-		-		-		paB		paA		pa9		pa8
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R2	Channel B Period	pb7		pb6		pb5		pb4		pb3		pb2		pb1		pb0
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R3	Channel B Period	-		-		-		-		pbB		pbA		pb9		pb8
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R4	Channel C Period	pc7		pc6		pc5		pc4		pc3		pc2		pc1		pc0
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R5	Channel C Period	-		-		-		-		pcB		pcA		pc9		pc8
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R6	Noise Tone		-		-		-		n4		n3		n2		n1		n0
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R7	/Enable			Port B Dir.	Port A Dir.	C Noise		B Noise		A Noise		C Tone		B Tone		A Tone
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R8	Channel A Volume	-		-		-		A Mode		va3		va2		va1		va0
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R9	Channel B Volume	-		-		-		B Mode		vb3		vb2		vb1		vb0
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R10	Channel C Volume	-		-		-		C Mode		vc3		vc2		vc1		vc0
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R11	Envelope Period		ep7		ep6		ep5		ep4		ep3		ep2		ep1		ep0
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R12	Envelope Period		epF		epE		epD		epC		epB		epA		ep9		ep8
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R13	Envelope Wave Shape	-		-		-		-		es3		es2		es1		es0
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R14	I/O Port A		Cas Input	Kbd Mode	Joy Trg.B	Joy Trg.A	Joy Right	Joy Left	Joy Back	Joy Fwd
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-;	R15	I/O Port B		Kana LED	Joy Sel		Pulse 2		Pulse 1		1		1		1		1
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
-; Important note: the PSG registers R14 and R15 can be programmed for input or output. On MSX, R14 must be ever programmed for input and, R15, for output.
-; Thus, bit 6 of R7 must ever be set to "0" (input) and, bit 7, to "1" (output). Programming them otherwise may cause severe damage to the machine, putting
-; active coupling circuitry connected to R14 and R15 in short-circuit. More details on PSG register 7 section.
-; --------------------------------------------------------------------------------------------------------------------------------------------------------------
+; ------------------------------------------------------------------------------
+; PSG Register Map Reference ($A0 = Select, $A1 = Write, $A2 = Read)
+; ------------------------------------------------------------------------------
+; Reg | Function            | B7       | B6       | B5      | B4      | B3  | B2  | B1  | B0
+; ----+---------------------+----------+----------+---------+---------+-----+-----+-----+----
+; R0  | Channel A Period Lo | pa7      | pa6      | pa5     | pa4     | pa3 | pa2 | pa1 | pa0
+; R1  | Channel A Period Hi | -        | -        | -       | -       | paB | paA | pa9 | pa8
+; R2  | Channel B Period Lo | pb7      | pb6      | pb5     | pb4     | pb3 | pb2 | pb1 | pb0
+; R3  | Channel B Period Hi | -        | -        | -       | -       | pbB | pbA | pb9 | pb8
+; R4  | Channel C Period Lo | pc7      | pc6      | pc5     | pc4     | pc3 | pc2 | pc1 | pc0
+; R5  | Channel C Period Hi | -        | -        | -       | -       | pcB | pcA | pc9 | pc8
+; R6  | Noise Period        | -        | -        | -       | n4      | n3  | n2  | n1  | n0
+; R7  | Mixer / I/O Enable  | PortBDir | PortADir | CNoise  | BNoise  | ANoise | CTone | BTone | ATone
+; R8  | Channel A Volume    | -        | -        | -       | AMode   | va3 | va2 | va1 | va0
+; R9  | Channel B Volume    | -        | -        | -       | BMode   | vb3 | vb2 | vb1 | vb0
+; R10 | Channel C Volume    | -        | -        | -       | CMode   | vc3 | vc2 | vc1 | vc0
+; R11 | Envelope Period Lo  | ep7      | ep6      | ep5     | ep4     | ep3 | ep2 | ep1 | ep0
+; R12 | Envelope Period Hi  | epF      | epE      | epD     | epC     | epB | epA | ep9 | ep8
+; R13 | Envelope Wave Shape | -        | -        | -       | -       | es3 | es2 | es1 | es0
+; R14 | I/O Port A (Input)  | CasIn    | KbdMode  | JoyTrgB | JoyTrgA | JoyR| JoyL| JoyD| JoyU
+; R15 | I/O Port B (Output) | KanaLED  | JoySel   | Pulse2  | Pulse1  | 1   | 1   | 1   | 1
+;
+; HARDWARE SAFETY NOTE:
+; On MSX, PSG Register 7 MUST keep Bit 6 = 0 (Port A as input) and Bit 7 = 1
+; (Port B as output). Reversing these bits can short-circuit active I/O lines
+; and permanently damage the hardware.
+; ------------------------------------------------------------------------------
 
 
 
-; ----------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; NGN_PSG_COMMAND
-; Envia comandos al PSG
-; B = Registro
-; C = Dato
-; Modifica A
-; ----------------------------------------------------------
+; ------------------------------------------------------------------------------
+; Purpose:
+;   Writes a single byte to the specified PSG register with interrupts
+;   temporarily disabled to prevent BIOS/VDP interrupt clashes on port $A0.
+;
+; Input:
+;   B = PSG register number (0-15)
+;   C = Data byte to write
+;
+; Output:
+;   None
+;
+; Modifies:
+;   AF
+;
+; Notes:
+;   - When writing to Register 7, ensure Bit 7 = 1 and Bit 6 = 0 (mask $BF/$80).
+;   - Leaves interrupts enabled (EI).
+; ------------------------------------------------------------------------------
 
 NGN_PSG_COMMAND:
 
-	di			; Deshabilita las interrupciones
-
-	ld a, b
-	out [$A0], a		; Selecciona el registro
-	ld a, c
-	out [$A1], a		; Escribe el dato
-
-	ei			; Habilita las interrupciones
-
-	; Vuelve
-	ret
+    di
+    ld a, b
+    out [NGN_PORT_PSG_ADDR], a          ; Select PSG register
+    ld a, c
+    out [NGN_PORT_PSG_WRITE], a         ; Write data byte
+    ei
+    ret
 
 
 
-; ----------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; NGN_PSG_INIT
-; Inicializa el PSG
-; Habilita los 3 canales de Melodia
-; No asignes ruido a ningun canal
-; Volumen al maximo en todos los canales
-; Modifica A
-; ----------------------------------------------------------
+; ------------------------------------------------------------------------------
+; Purpose:
+;   Resets PSG sound registers (R0-R13): silences channels A, B, and C
+;   (volume = 0), clears periods, noise, and envelope registers, disables
+;   noise on all channels, and enables tone output on channels A, B, and C
+;   with safe MSX I/O direction bits (R7 = $B8).
+;
+; Input:
+;   None
+;
+; Output:
+;   None
+;
+; Modifies:
+;   AF, BC
+;
+; Notes:
+;   - Leaves R14 and R15 untouched.
+;   - Leaves interrupts enabled (EI).
+; ------------------------------------------------------------------------------
 
 NGN_PSG_INIT:
 
-	; Deshabilita las interrupciones
-	di
+    di
 
-	; Configura el I/O del PSG mediante el registro nº7
-	ld a, 7
-	out [$A0], a
+    ld b, 14                            ; Initialize registers R0 through R13
+    ld c, 0
+    @@INIT_LOOP:
+        ld a, c
+        out [NGN_PORT_PSG_ADDR], a      ; Select register C
+        cp 7
+        ld a, 0                         ; Preserves Z flag from CP 7
+        jr nz, @@WRITE_REG
+        ld a, $B8                       ; R7: PortB=Out(1), PortA=In(0), Noise off, Tone A/B/C on
+        @@WRITE_REG:
+        out [NGN_PORT_PSG_WRITE], a
+        inc c
+        djnz @@INIT_LOOP
 
-	; Datos a enviar al registro 7
-	ld a, $38		; Canales A, B y C como melodia				[xx111000] (Usa logica inversa)
-	and $3F			; Proteccion al PSG, los BITs 6 y 7 a 0		[00xxxxxx]
-	or $80			; Pon el BIT 7 a 1 y el BIT 6 a 0			[10xxxxxx]
-	out [$A1], a	; Escribe los datos en el registro
-
-	xor a		; Frecuencia del canal A (low-byte)
-	out [$A0], a
-	xor a
-	out [$A1], a
-	ld a, 1		; Frecuencia del canal A (hi-byte)
-	out [$A0], a
-	xor a
-	out [$A1], a
-
-	ld a, 8		; Volumen del canal A
-	out [$A0], a
-	xor a		; Volumen a 0 (sin modulacion)
-	out [$A1], a
-
-	ld a, 2		; Frecuencia del canal B (low-byte)
-	out [$A0], a
-	xor a
-	out [$A1], a
-	ld a, 3		; Frecuencia del canal B (hi-byte)
-	out [$A0], a
-	xor a
-	out [$A1], a
-
-	ld a, 9		; Volumen del canal B
-	out [$A0], a
-	xor a		; Volumen a 0 (sin modulacion)
-	out [$A1], a
-
-	ld a, 4		; Frecuencia del canal C (low-byte)
-	out [$A0], a
-	xor a
-	out [$A1], a
-	ld a, 5		; Frecuencia del canal C (hi-byte)
-	out [$A0], a
-	xor a
-	out [$A1], a
-
-	ld a, 10	; Volumen del canal C
-	out [$A0], a
-	xor a		; Volumen a 0 (sin modulacion)
-	out [$A1], a
-
-	; Frecuencia del ruido
-	ld a, 6					; Seleccion del canal de ruido
-	out [$A0], a
-	xor a					; Frecuencia
-	out [$A1], a
-
-	; Habilita las interupciones
-	ei
-
-	; Vuelve
-	ret
+    ei
+    ret
 
 
 
-
-
-; ----------------------------------------------------------
-; Lee los puertos de JoyStick usando el PSG
-; Modifica A, BC, HL
-; ----------------------------------------------------------
-
-; Lectura del puerto 1
+; ------------------------------------------------------------------------------
 ; NGN_PSG_READ_JOY1
+; ------------------------------------------------------------------------------
+; Purpose:
+;   Reads MSX Joystick Port 1 via PSG registers R15/R14 and updates
+;   NGN_JOY1_UP through NGN_JOY1_TG2 with 4-bit edge/held state flags.
+;
+; Input:
+;   None
+;
+; Output:
+;   Updates NGN_JOY1_UP, NGN_JOY1_DOWN, NGN_JOY1_LEFT, NGN_JOY1_RIGHT,
+;   NGN_JOY1_TG1, and NGN_JOY1_TG2 using NGN_KEY_STATE_* bitmasks.
+;
+; Modifies:
+;   AF, BC, HL
+;
+; Notes:
+;   - Preserves bit 7 of PSG R15 (Kana LED state).
+;   - Leaves interrupts enabled (EI).
+; ------------------------------------------------------------------------------
+
 NGN_PSG_READ_JOY1:
 
-	; Deshabilita las interrupciones
-	di
+    di
+    ld a, 15                            ; Select PSG R15 (I/O Port B)
+    out [NGN_PORT_PSG_ADDR], a
+    in a, [NGN_PORT_PSG_READ]           ; Read current R15
+    and $80                             ; Preserve Kana LED (Bit 7)
+    or $0F                              ; Select Joystick 1 (Bit 6 = 0, Pulse=0, Pins 6/7=high/idle)
+    out [NGN_PORT_PSG_WRITE], a
 
-	; Seleccion del Puerto 1 preservando el bit 7 (LED KANA)
-	ld a, 15	; Seleccion del registro 15
-	out [$A0], a
-	in a, [$A2]	; Lee el valor actual de R15
-	and $80		; Conserva unicamente el bit 7
-	or $0F		; Puerto 1 seleccionado [x0001111]
-	out [$A1], a
+    ld a, 14                            ; Select PSG R14 (I/O Port A)
+    out [NGN_PORT_PSG_ADDR], a
+    in a, [NGN_PORT_PSG_READ]           ; C = active-low port 1 state
+    ld c, a
+    ei
 
-	; Selecciona el registro de datos de puerto de JoyStick [14]
-	ld a, 14
-	out [$A0], a
-
-	; Guarda la informacion de este Joystick en el registro C
-	in a, [$A2]
-	ld c, a
-
-	; Habilita las interrupciones
-	ei
-
-	; JOY1: ARRIBA		[BIT 0]
-	ld hl, NGN_JOY1_UP
-	ld b, 1
-	call @@GET_KEY
-
-	; JOY1: ABAJO		[BIT 1]
-	ld hl, NGN_JOY1_DOWN
-	ld b, 2
-	call @@GET_KEY
-
-	; JOY1: IZQUIERDA	[BIT 2]
-	ld hl, NGN_JOY1_LEFT
-	ld b, 4
-	call @@GET_KEY
-
-	; JOY1: DERECHA		[BIT 3]
-	ld hl, NGN_JOY1_RIGHT
-	ld b, 8
-	call @@GET_KEY
-
-	; JOY1: BOTON A		[BIT 4]
-	ld hl, NGN_JOY1_TG1
-	ld b, 16
-	call @@GET_KEY
-
-	; JOY1: BOTON B		[BIT 5]
-	ld hl, NGN_JOY1_TG2
-	ld b, 32
-	call @@GET_KEY
-
-	; Sal de la rutina
-	ret
+    ld hl, NGN_JOY1_UP
+    jr @@UPDATE_JOY_PORT
 
 
 
-; Lectura del puerto 2
+; ------------------------------------------------------------------------------
 ; NGN_PSG_READ_JOY2
+; ------------------------------------------------------------------------------
+; Purpose:
+;   Reads MSX Joystick Port 2 via PSG registers R15/R14 and updates
+;   NGN_JOY2_UP through NGN_JOY2_TG2 with 4-bit edge/held state flags.
+;
+; Input:
+;   None
+;
+; Output:
+;   Updates NGN_JOY2_UP, NGN_JOY2_DOWN, NGN_JOY2_LEFT, NGN_JOY2_RIGHT,
+;   NGN_JOY2_TG1, and NGN_JOY2_TG2 using NGN_KEY_STATE_* bitmasks.
+;
+; Modifies:
+;   AF, BC, HL
+;
+; Notes:
+;   - Preserves bit 7 of PSG R15 (Kana LED state).
+;   - Leaves interrupts enabled (EI).
+; ------------------------------------------------------------------------------
+
 NGN_PSG_READ_JOY2:
 
-	; Deshabilita las interrupciones
-	di
+    di
+    ld a, 15                            ; Select PSG R15 (I/O Port B)
+    out [NGN_PORT_PSG_ADDR], a
+    in a, [NGN_PORT_PSG_READ]           ; Read current R15
+    and $80                             ; Preserve Kana LED (Bit 7)
+    or $4F                              ; Select Joystick 2 (Bit 6 = 1, Pulse=0, Pins 6/7=high/idle)
+    out [NGN_PORT_PSG_WRITE], a
 
-	; Seleccion del Puerto 2 preservando el bit 7 (LED KANA)
-	ld a, 15	; Seleccion del registro 15
-	out [$A0], a
-	in a, [$A2]	; Lee el valor actual de R15
-	and $80		; Conserva unicamente el bit 7
-	or $4F		; Puerto 2 seleccionado [x1001111]
-	out [$A1], a
+    ld a, 14                            ; Select PSG R14 (I/O Port A)
+    out [NGN_PORT_PSG_ADDR], a
+    in a, [NGN_PORT_PSG_READ]           ; C = active-low port 2 state
+    ld c, a
+    ei
 
-	; Selecciona el registro de datos de puerto de JoyStick [14]
-	ld a, 14
-	out [$A0], a
-
-	; Guarda la informacion de este Joystick en el registro C
-	in a, [$A2]
-	ld c, a
-
-	; Habilita las interrupciones
-	ei
-
-	; JOY2: ARRIBA		[BIT 0]
-	ld hl, NGN_JOY2_UP
-	ld b, 1
-	call @@GET_KEY
-
-	; JOY2: ABAJO		[BIT 1]
-	ld hl, NGN_JOY2_DOWN
-	ld b, 2
-	call @@GET_KEY
-
-	; JOY2: IZQUIERDA	[BIT 2]
-	ld hl, NGN_JOY2_LEFT
-	ld b, 4
-	call @@GET_KEY
-
-	; JOY2: DERECHA		[BIT 3]
-	ld hl, NGN_JOY2_RIGHT
-	ld b, 8
-	call @@GET_KEY
-
-	; JOY2: BOTON A		[BIT 4]
-	ld hl, NGN_JOY2_TG1
-	ld b, 16
-	call @@GET_KEY
-
-	; JOY2: BOTON B		[BIT 5]
-	ld hl, NGN_JOY2_TG2
-	ld b, 32
-	call @@GET_KEY
-
-	; Sal de la rutina
-	ret
+    ld hl, NGN_JOY2_UP
+    ; Fall through to @@UPDATE_JOY_PORT
 
 
 
-; @@GET_KEY
-; Lee un valor en concreto
-; Lee el estado de la tecla solicitada usando el puerto $A2
-; BC = Datos de la tecla del Joystick		B = BIT		C = Datos
-; HL = Direccion de la variable asignada a la tecla
+; ------------------------------------------------------------------------------
+; @@UPDATE_JOY_PORT (Internal Helper)
+; ------------------------------------------------------------------------------
+; Purpose:
+;   Iterates over bits 0..5 of C (UP, DOWN, LEFT, RIGHT, TG1, TG2) and
+;   updates the 6 consecutive state bytes starting at HL.
+;
+; Input:
+;   HL = Base address (NGN_JOY1_UP or NGN_JOY2_UP)
+;   C  = Raw active-low R14 byte
+;
+; Modifies:
+;   AF, B, HL
+; ------------------------------------------------------------------------------
 
-@@GET_KEY:		
-			
-	ld a, c				; Carga los datos guardados del puerto
-	and b				; Comparalos con el bit correspondiente
+@@UPDATE_JOY_PORT:
 
-	jr z, @@KEY_HELD			; En caso de que se haya pulsado, salta
-
-	; Si no se ha pulsado
-	ld a, [hl]
-	and $08				; Pero lo estabas
-	jr z, @@NO_KEY
-	ld [hl], $04			; B0100
-	ret
-
-	; La tecla no se ha pulsado ni estaba pulsada
-	@@NO_KEY:
-	ld [hl], $00			; B0000
-	ret
-
-	; Si se ha pulsado
-	@@KEY_HELD:
-	ld a, [hl]		; Carga el estado anterior
-	and $08			; Si no estava pulsada...
-	jr z, @@KEY_PRESS	; Salta a NEW PRESS
-	ld [hl], $09		; Si ya estava pulsada, B1001
-	ret
-
-	; Si era una nueva pulsacion
-	@@KEY_PRESS:
-	ld [hl], $0B		; B1011
-	ret
+    ld b, $01                           ; Start with Bit 0 (UP)
+    @@JOY_BIT_LOOP:
+        call @@GET_KEY
+        inc hl
+        sla b                           ; Shift bitmask: 1 -> 2 -> 4 -> 8 -> 16 -> 32 -> 64
+        bit 6, b                        ; Stop after Bit 5 (TG2)
+        jr z, @@JOY_BIT_LOOP
+    ret
 
 
 
-;***********************************************************
-; Fin del archivo
-;***********************************************************
+; ------------------------------------------------------------------------------
+; @@GET_KEY (Internal Helper)
+; ------------------------------------------------------------------------------
+; Purpose:
+;   Computes the 4-bit state machine [LAST][UP][PRESS][HELD] for one input bit.
+;
+; Input:
+;   HL = Address of input state byte
+;   B  = Bitmask to test inside C
+;   C  = Raw active-low port byte (0 = pressed, 1 = released)
+;
+; Modifies:
+;   AF, [HL]
+; ------------------------------------------------------------------------------
+
+@@GET_KEY:
+
+    ld a, c
+    and b
+    jr z, @@KEY_HELD                    ; Active-low: 0 means pressed
+
+    ; Input is currently released
+    ld a, [hl]
+    and NGN_KEY_STATE_LAST
+    jr z, @@NO_KEY
+    ld [hl], NGN_INPUT_RELEASED         ; Transitioned from held -> released (0100b)
+    ret
+
+    @@NO_KEY:
+    ld [hl], NGN_INPUT_IDLE             ; Remained released (0000b)
+    ret
+
+    ; Input is currently pressed
+    @@KEY_HELD:
+    ld a, [hl]
+    and NGN_KEY_STATE_LAST
+    jr z, @@KEY_PRESS
+    ld [hl], NGN_INPUT_HELD             ; Remained held (1001b)
+    ret
+
+    @@KEY_PRESS:
+    ld [hl], NGN_INPUT_PRESSED          ; Newly pressed on this frame (1011b)
+    ret
+
+
+
+;*******************************************************************************
+; End of File
+;*******************************************************************************
 NGN_PSG_EOF:

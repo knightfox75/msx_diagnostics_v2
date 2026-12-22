@@ -46,7 +46,7 @@ CAS_CHECK_TURBO_R:
 		ld a, [SYSKEY_CANCEL]
 		and $02
 		jr nz, @@EXIT_UNSUP
-		halt
+		call NGN_SYSTEM_WAIT_VSYNC
 		jr @@WAIT_LOOP
 
 	@@EXIT_UNSUP:
@@ -197,7 +197,7 @@ FUNCTION_AZIMUTH_MONITOR_RUN:
 		call CAS_AZIMUTH_SAMPLE
 		call CAS_AZIMUTH_DRAW_METRICS
 
-		halt
+		call NGN_SYSTEM_WAIT_VSYNC
 		jp @@LOOP
 
 
@@ -476,7 +476,7 @@ FUNCTION_TAPE_TEST_RUN:
 		call CAS_TAPE_RUN_SEQUENCE
 
 		@@WAIT_VSYNC:
-		halt
+		call NGN_SYSTEM_WAIT_VSYNC
 		jp @@LOOP
 
 
@@ -585,7 +585,7 @@ CAS_WAIT_STEP_KEY:
 		and $02
 		jr nz, @@CANCEL
 
-		halt
+		call NGN_SYSTEM_WAIT_VSYNC
 		jr @@WAIT
 
 	@@ACCEPT:

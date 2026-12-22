@@ -1,74 +1,112 @@
-;***********************************************************
+;*******************************************************************************
 ;
-;	N'gine para MSX Asm Z80
-;	Version 1.0.0-beta
+;   N'gine for MSX (Z80 Assembly)
+;   Version 1.0.1
 ;
-;	(C) 2027 Cesar Rincon "NightFox"
-;	https://nightfoxandco.com
+;   (C) 2027 Cesar Rincon "NightFox"
+;   https://nightfoxandco.com
+;   contact@nightfoxandco.com
 ;
-;	Funciones matematicas
+;   Licensed under the MIT License
+;   Compile with asMSX 1.2 or higher (https://github.com/Fubukimaru/asMSX)
 ;
-;***********************************************************
+;   Module: Packed BCD Math Routines
+;
+;*******************************************************************************
 
 
 
-; ----------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; NGN_BCD_ADD
-; DE = Direccion de memoria con el numero base
-; y almacena el resultado
-; HL = Direccion de memoria con el sumando
-; Numeros en formato BCD de 3 bytes (0 - 99999)
-; Modifica AF, BC, DE, HL
-; Info: https://www.chibiakumas.com/z80/advanced.php
-; ----------------------------------------------------------
+; ------------------------------------------------------------------------------
+; Purpose:
+;   Adds two 3-byte little-endian packed BCD numbers (range 0 to 999,999)
+;   and stores the result back into the destination buffer at [DE].
+;   Adapted from ChibiAkumas Z80 BCD arithmetic reference.
+;
+; Input:
+;   DE = Pointer to 3-byte packed BCD base value / destination (little-endian:
+;        byte 0 = tens/units, byte 1 = thousands/hundreds, byte 2 = 100k/10k)
+;   HL = Pointer to 3-byte packed BCD addend (little-endian)
+;
+; Output:
+;   [DE..DE+2] = Updated 3-byte packed BCD sum
+;   DE         = Original DE + 3
+;   HL         = Original HL + 3
+;   CF (Carry) = Set if sum exceeded 999,999 (BCD overflow), clear otherwise
+;
+; Modifies:
+;   AF, B, DE, HL
+;
+; Notes:
+;   - When passing values to NGN_TEXT_PRINT_BCD, keep values within 0-99,999
+;     so the upper nibble of byte 2 remains free for sign/zero-padding flags.
+; ------------------------------------------------------------------------------
 
 NGN_BCD_ADD:
 
-	ld b, 3				; Suma BCD de 3 bytes
-	or a				; Resetea el flag
+    ld b, 3                             ; 3 bytes = 6 packed BCD digits
+    or a                                ; Clear Carry flag before first byte
 
-	@@BCD_ADD_LOOP:
-		ld a, [de]		; Lee el valor base
-		adc [hl]		; Sumale el valor
-		daa				; Corrige el formato a BCD
-		ld [de], a		; Guarda el valor actualizado
-		inc de			; Siguiente byte en ambos operadores
-		inc hl
-		djnz @@BCD_ADD_LOOP
+    @@BCD_ADD_LOOP:
+        ld a, [de]                      ; Fetch base BCD byte
+        adc [hl]                        ; Add addend byte + previous carry
+        daa                             ; Decimal adjust accumulator to BCD
+        ld [de], a                      ; Store updated BCD byte
+        inc de                          ; Advance destination pointer
+        inc hl                          ; Advance addend pointer
+        djnz @@BCD_ADD_LOOP
 
-	ret					; Vuelve de la funcion
+    ret
 
 
 
-; ----------------------------------------------------------
+; ------------------------------------------------------------------------------
 ; NGN_BCD_SUB
-; DE = Direccion de memoria con el numero base
-; y almacena el resultado
-; HL = Direccion de memoria con el substranedo (numero que restamos)
-; Numeros en formato BCD de 3 bytes (0 - 99999)
-; Modifica AF, BC, DE, HL
-; Info: https://www.chibiakumas.com/z80/advanced.php
-; ----------------------------------------------------------
+; ------------------------------------------------------------------------------
+; Purpose:
+;   Subtracts a 3-byte little-endian packed BCD subtrahend [HL] from a
+;   3-byte packed BCD base value [DE] (range 0 to 999,999) and stores the
+;   result back into [DE].
+;   Adapted from ChibiAkumas Z80 BCD arithmetic reference.
+;
+; Input:
+;   DE = Pointer to 3-byte packed BCD minuend / destination (little-endian)
+;   HL = Pointer to 3-byte packed BCD subtrahend (little-endian)
+;
+; Output:
+;   [DE..DE+2] = Updated 3-byte packed BCD difference
+;   DE         = Original DE + 3
+;   HL         = Original HL + 3
+;   CF (Carry) = Set if subtrahend > minuend (BCD borrow/underflow), clear otherwise
+;
+; Modifies:
+;   AF, B, DE, HL
+;
+; Notes:
+;   - When passing values to NGN_TEXT_PRINT_BCD, keep values within 0-99,999
+;     so the upper nibble of byte 2 remains free for sign/zero-padding flags.
+; ------------------------------------------------------------------------------
 
 NGN_BCD_SUB:
 
-	ld b, 3				; Resta BCD de 3 bytes
-	or a				; Resetea el flag
+    ld b, 3                             ; 3 bytes = 6 packed BCD digits
+    or a                                ; Clear Carry flag before first byte
 
-	@@BCD_SUB_LOOP:
-		ld a, [de]		; Lee el valor base
-		sbc [hl]		; Restale el valor
-		daa				; Corrige el formato a BCD
-		ld [de], a		; Guarda el valor actualizado
-		inc de			; Siguiente byte en ambos operadores
-		inc hl
-		djnz @@BCD_SUB_LOOP
+    @@BCD_SUB_LOOP:
+        ld a, [de]                      ; Fetch base BCD byte
+        sbc [hl]                        ; Subtract subtrahend byte + previous borrow
+        daa                             ; Decimal adjust accumulator to BCD
+        ld [de], a                      ; Store updated BCD byte
+        inc de                          ; Advance destination pointer
+        inc hl                          ; Advance subtrahend pointer
+        djnz @@BCD_SUB_LOOP
 
-	ret					; Vuelve de la funcion
+    ret
 
 
 
-;***********************************************************
-; Fin del archivo
-;***********************************************************
+;*******************************************************************************
+; End of File
+;*******************************************************************************
 NGN_MATH_EOF:

@@ -112,7 +112,7 @@ FUNCTION_RAM_TEST_MENU:
 		and $02
 		ret nz
 
-		halt
+		call NGN_SYSTEM_WAIT_VSYNC
 		jp @@LOOP
 
 
@@ -237,7 +237,7 @@ FUNCTION_RAM_TEST_SELECT_SLOT:
 		jp FUNCTION_RAM_TEST_SELECT_SLOT
 
 		@@WAIT_VSYNC:
-		halt
+		call NGN_SYSTEM_WAIT_VSYNC
 		jp @@LOOP
 
 

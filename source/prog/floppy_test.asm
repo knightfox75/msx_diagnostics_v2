@@ -16,22 +16,15 @@
 ; ----------------------------------------------------------
 FUNCTION_FLOPPY_TEST_MENU:
 
-	; Disable H.KEYI patch so H.TIMI stops motor during Disk-ROM calls
-	call NGN_SYSTEM_FD9A_PATCH_OFF
-
 	@@SEL_LOOP:
 	ld hl, TEXT_FDD_SEL_TITLE
 	call FDD_SELECT_DRIVE_SCREEN
-	jr nz, @@EXIT
+	ret nz
 
 	call FDD_INSTALL_PROMPT_HOOK
 	call FUNCTION_FDD_CONSOLE
 	call FDD_RESTORE_PROMPT_HOOK
 	jp @@SEL_LOOP
-
-	@@EXIT:
-	call NGN_SYSTEM_FD9A_PATCH_ON
-	ret
 
 
 
@@ -312,7 +305,7 @@ FDD_SELECT_DRIVE_SCREEN:
 		ret
 
 		@@WAIT_VSYNC:
-		halt
+		call NGN_SYSTEM_WAIT_VSYNC
 		jp @@LOOP
 
 
@@ -427,7 +420,7 @@ FUNCTION_FDD_CONSOLE:
 		call FDD_TEST_WRITE_VERIFY
 
 		@@WAIT_VSYNC:
-		halt
+		call NGN_SYSTEM_WAIT_VSYNC
 		jp @@LOOP
 
 
@@ -649,7 +642,7 @@ FDD_TEST_WRITE_VERIFY:
 		ld a, [SYSKEY_CANCEL]
 		and $02
 		jr nz, @@ABORT_WR
-		halt
+		call NGN_SYSTEM_WAIT_VSYNC
 		jr @@CONF_LOOP
 
 	@@ABORT_WR:
@@ -877,10 +870,6 @@ FDD_RESTORE_PROMPT_HOOK:
 
 FDD_CALL_DSKCHG:
 
-	ld a, [(NGN_RAM_BUFFER + FDD_DRIVE_LETTER)]
-	sub $41
-	ld [$F33F], a
-
 	ld a, [(NGN_RAM_BUFFER + FDD_SEL_SLOT)]
 	ld d, a
 	ld e, 0
@@ -905,9 +894,6 @@ FDD_CALL_DSKIO_READ:
 	push hl
 	push de
 	push bc
-	ld a, [(NGN_RAM_BUFFER + FDD_DRIVE_LETTER)]
-	sub $41
-	ld [$F33F], a
 	ld a, [(NGN_RAM_BUFFER + FDD_SEL_SLOT)]
 	ld d, a
 	ld e, 0
@@ -934,9 +920,6 @@ FDD_CALL_DSKIO_WRITE:
 	push hl
 	push de
 	push bc
-	ld a, [(NGN_RAM_BUFFER + FDD_DRIVE_LETTER)]
-	sub $41
-	ld [$F33F], a
 	ld a, [(NGN_RAM_BUFFER + FDD_SEL_SLOT)]
 	ld d, a
 	ld e, 0

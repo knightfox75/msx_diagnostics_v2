@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.0
+;   Version 2.0.1
 ;	ASM Z80 MSX
 ;	Test PSG
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -213,9 +213,9 @@ FUNCTION_PSG_TEST_RUN:
 		;  Fin de la funcion
 		; ----------------------------------------------------------
 
-		; Espera a la interrupcion del VDP (VSYNC)
+		; Wait for VDP VSYNC
 		@@LOOP_END:
-		halt
+		call NGN_SYSTEM_WAIT_VSYNC
 
 		; Repite el bucle
 		jp @@LOOP

@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.0
+;   Version 2.0.1
 ;	ASM Z80 MSX
 ;	Funciones comunes del sistema
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -69,7 +69,7 @@ FUNCTION_SYSTEM_POST:
 		pop de
 		ld b, d
 		@@WAIT_ON_LOOP:
-			halt
+			call NGN_SYSTEM_WAIT_VSYNC
 			djnz @@WAIT_ON_LOOP
 		ld a, $FF
 		push de
@@ -77,7 +77,7 @@ FUNCTION_SYSTEM_POST:
 		pop de
 		ld b, d
 		@@WAIT_OFF_LOOP:
-			halt
+			call NGN_SYSTEM_WAIT_VSYNC
 			djnz @@WAIT_OFF_LOOP
 		srl d				; Divide el intervalo entre 2
 		pop bc

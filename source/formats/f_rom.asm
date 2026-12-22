@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.0
+;   Version 2.0.1
 ;	ASM Z80 MSX
 ;	Directivas de compilacion para ROM de 32kb
 ;
@@ -20,13 +20,15 @@
 ; Directivas para el compilador
 ;***********************************************************
 
+OUTPUT_FORMAT = 2                       ; Select 32KB ROM cartridge output format
+
 ; ----------------------------------------------------------
 ; Variables at base of Page 3 ($C000) to avoid HIMEM / Disk-ROM collisions
 ; ----------------------------------------------------------
 
 .ORG $C000
-.INCLUDE "ngn/ngn_vars.asm"         ; 2286 bytes
-.INCLUDE "prog/vars.asm"            ; 175 bytes
+.INCLUDE "ngn/ngn_vars.asm"         ; 2293 bytes
+.INCLUDE "prog/vars.asm"            ; 174 bytes
 
 
 ; ----------------------------------------------------------
@@ -36,7 +38,7 @@
 .PAGE 1										        ; Selecciona la pagina 1 [$4000] (Codigo del programa)
 .ROM												; Se creara el binario en formato ROM de hasta 32kb
 .SIZE 32                                            ; Tamaño de salida forzado a 32kb
-.db 77, 83, 88, 95, 68, 73, 65, 71, 0, 0, 0, 0      ; 12 digitos para completar la cabecera de la ROM
+.db "MSX_DIAG", 0, 0, 0, 0                          ; Optional ASCII ROM signature at $4010
 
 ; Indicale al compilador donde empieza el programa
 .START PROGRAM_START_ADDRESS

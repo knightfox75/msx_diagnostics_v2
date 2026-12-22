@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.0
+;   Version 2.0.1
 ;	ASM Z80 MSX
 ;	Menu Principal (Funciones comunes)
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -353,7 +353,7 @@ UI_RUN_SIMPLE_MENU:
         ld a, [SYSKEY_CANCEL]
         and $02
         jr nz, @@CANCELLED
-        halt
+        call NGN_SYSTEM_WAIT_VSYNC
         jr @@WAIT_KEY
 
     @@ACCEPTED:
@@ -533,7 +533,7 @@ UI_DEFRAG_FINISH:
         and $02
         jr nz, @@CLEAN_EXIT
 
-        halt
+        call NGN_SYSTEM_WAIT_VSYNC
         jr @@EXIT_LOOP
 
     @@CLEAN_EXIT:

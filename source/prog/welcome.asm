@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.0
+;   Version 2.0.1
 ;	ASM Z80 MSX
 ;	Archivo principal
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -55,8 +55,8 @@ FUNCTION_WELCOME:
 		dec b
 		jr z, @@EXIT			; Si el tiempo llega a 0, sal del bucle
 
-		; Espera a la interrupcion del VDP (VSYNC)
-		halt
+		; Wait for VDP VSYNC
+		call NGN_SYSTEM_WAIT_VSYNC
 
 		; Repite el bucle
 		jr @@LOOP

@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.0
+;   Version 2.0.1
 ;	ASM Z80 MSX
 ;	Test de los Joysticks
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -170,8 +170,8 @@ FUNCTION_JOYSTICK_TEST_RUN:
 		; Actualiza los atributos de los sprites
 		call NGN_SPRITE_UPDATE
 
-		; Espera a la interrupcion del VDP (VSYNC)
-		halt
+		; Wait for VDP VSYNC
+		call NGN_SYSTEM_WAIT_VSYNC
 
 		; Repite el bucle
 		jp @@LOOP

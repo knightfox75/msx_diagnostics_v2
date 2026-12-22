@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.0
+;   Version 2.0.1
 ;	ASM Z80 MSX
 ;	Test SCREEN 1
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -139,8 +139,8 @@ FUNCTION_SCREEN1_TEST_RUN:
 		and $02					; Detecta "KEY DOWN"
 		ret nz					; Vuelve al menu principal
 
-		; Espera a la interrupcion del VDP (VSYNC)
-		halt
+		; Wait for VDP VSYNC
+		call NGN_SYSTEM_WAIT_VSYNC
 
 		; Repite el bucle
 		jp @@LOOP

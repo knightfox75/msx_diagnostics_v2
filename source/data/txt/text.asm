@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.0
+;   Version 2.0.1
 ;	ASM Z80 MSX
 ;	Textos del programa
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -18,7 +18,7 @@
 ; Texto de cabecera de los menus (Nombre y version)
 TEXT_MENU_HEADER:
 
-	db	" MSX DIAGNOSTICS v2.0.0", $0D, $0A, $00
+	db	" MSX DIAGNOSTICS v2.0.1", $0D, $0A, $00
 
 ; Copyright
 TEXT_MAIN_MENU_COPYRIGHT:

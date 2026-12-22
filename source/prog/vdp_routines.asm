@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.0
+;   Version 2.0.1
 ;	ASM Z80 MSX
 ;	Rutinas del VDP
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -150,9 +150,8 @@ FUNCTION_VDP_IDENTIFY_VDP_TYPE:
 	out [c], a			; Aplica la seleccion de S0 como registro de estado
 
 	@@WAIT_FIRST_VBL:
-	; Espera a la interrupcion de la VDP, antes de calcular los HZ
-	ei
-	halt
+	; Wait for a genuine VDP VBLANK before counting frame cycles
+	call NGN_SYSTEM_WAIT_VSYNC
 
 	; Rutina de conteo de ciclos para el calculo de los HZ
 	ld hl, $0000			; Contador a 0

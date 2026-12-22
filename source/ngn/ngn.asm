@@ -1,52 +1,58 @@
-;***********************************************************
+;*******************************************************************************
 ;
-;	N'gine para MSX Asm Z80
-;	Version 1.0.0-beta
+;   N'gine for MSX (Z80 Assembly)
+;   Version 1.0.1
 ;
-;	(C) 2027 Cesar Rincon "NightFox"
-;	https://nightfoxandco.com
+;   (C) 2027 Cesar Rincon "NightFox"
+;   https://nightfoxandco.com
+;   contact@nightfoxandco.com
 ;
-;	Archivo principal de includes
+;   Licensed under the MIT License
+;   Compile with asMSX 1.2 or higher (https://github.com/Fubukimaru/asMSX)
 ;
-;***********************************************************
+;   Module: Master Library Include Aggregator
+;
+;   Note: ngn_vars.asm is included by formats/f_*.asm, and ngn_consts.asm +
+;         ngn_boot.asm are included at the top of the main project file so that
+;         ROM bootstrap code always resides in Page 1 ($4000-$7FFF).
+;
+;*******************************************************************************
 
 
 
-; Descompresion de datos ZX0
+; ZX0 Data Decompressor
 .INCLUDE "ngn/ngn_zx0.asm"
 
-; Funciones del sistema
+; System Timing, VSYNC Hook & PRNG
 .INCLUDE "ngn/ngn_system.asm"
 
-; Funciones matematicas
+; Packed BCD Math Routines
 .INCLUDE "ngn/ngn_math.asm"
 
-; Funciones graficas
+; VDP Screen Mode & Function Keys Control
 .INCLUDE "ngn/ngn_screen.asm"
 
-; Funciones del PSG
+; PSG Sound & Joystick Routines
 .INCLUDE "ngn/ngn_psg.asm"
 
-; Funciones del teclado
+; Keyboard Matrix Scanner
 .INCLUDE "ngn/ngn_keyboard.asm"
 
-; Creacion de fondos
+; SCREEN 2 Background Loader (ZX0)
 .INCLUDE "ngn/ngn_background.asm"
 
-; Creacion de sprites
+; Hardware Sprite Management
 .INCLUDE "ngn/ngn_sprite.asm"
 
-; Funciones de texto
+; Text Output, BCD/Integer Formatting & Cursor Control
 .INCLUDE "ngn/ngn_text.asm"
 
-; Inicializacion de la libreria NGN
+; Library Initialization Entry Point
 .INCLUDE "ngn/ngn_start.asm"
 
-; Fin de los includes de la libreria
 
 
-
-;***********************************************************
-; Fin del archivo
-;***********************************************************
+;*******************************************************************************
+; End of File
+;*******************************************************************************
 NGN_EOF:

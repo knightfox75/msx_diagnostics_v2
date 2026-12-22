@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.0
+;   Version 2.0.1
 ;	ASM Z80 MSX
 ;	Main Menu (Page 3)
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -199,7 +199,7 @@ FUNCTION_MAIN_MENU_P3:
 		; ----------------------------------------------------------
 
 		@@MM_END:
-		halt
+		call NGN_SYSTEM_WAIT_VSYNC
 		jp @@LOOP
 
 
