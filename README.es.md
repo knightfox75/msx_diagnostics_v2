@@ -82,4 +82,4 @@ Esto genera la imagen **ROM de 32 KB** (`msxdiag.rom`) lista para grabar en flas
 ## Autor
 
 * **Cesar Rincon ("NightFox")** — [nightfoxandco.com](https://nightfoxandco.com)
-* Página del proyecto: `msx-diagnostics.nightfoxandco.com`
+* Página del proyecto: `https://msx-diagnostics-v2.nightfoxandco.com/`
