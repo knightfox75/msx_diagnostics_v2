@@ -81,5 +81,5 @@ This outputs a padded **32 KB ROM image** (`msxdiag.rom`) ready to run on real h
 
 ## Author
 
-* **Cesar Rincon ("NightFox")** — [nightfoxandco.com](https://nightfoxandco.com)
-* Project page: `https://msx-diagnostics-v2.nightfoxandco.com/`
+* **Cesar Rincon ("NightFox")** : [nightfoxandco.com](https://nightfoxandco.com)
+* **Project page**: [msx-diagnostics-v2.nightfoxandco.com](https://msx-diagnostics-v2.nightfoxandco.com)
