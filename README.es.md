@@ -1,4 +1,4 @@
-# MSX Diagnostics v2.0.0
+# MSX Diagnostics v2
 
 Suite completa de diagnóstico de hardware para ordenadores **MSX, MSX2, MSX2+ y MSX turbo R**, escrita íntegramente en ensamblador Z80 como cartucho ROM de 32 KB (`$4000–$BFFF`).
 
