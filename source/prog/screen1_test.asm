@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.1
+;   Version 2.0.2
 ;	ASM Z80 MSX
 ;	Test SCREEN 1
 ;	(C) 2027 Cesar Rincon "NightFox"
