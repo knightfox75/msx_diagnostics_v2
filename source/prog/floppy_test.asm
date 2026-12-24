@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;	MSX DIAGNOSTICS
-;	Version 2.0.0
+;	;   Version 2.0.3
 ;	ASM Z80 MSX
 ;	Floppy Drive Test & Shared Disk-ROM Helpers
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -132,15 +132,17 @@ FDD_SELECT_DRIVE_SCREEN:
 	ld c, 0
 	ld hl, (NGN_RAM_BUFFER + FDD_DRIVE_LIST)
 	@@PRINT_LOOP:
-		push bc
-		push hl
+		push bc							; Save B=remaining, C=row index
+		push hl							; Save entry ptr [GlobalIdx, SlotID, LocalIdx]
 
-		ld h, 4
 		ld a, FDDTEST_SEL_Y_START
 		add a, c
-		ld l, a
-		call NGN_TEXT_POSITION
+		ld [(NGN_RAM_BUFFER + FDD_TEMP_VAL)], a
 
+		; Col 4: Drive letter ("A:")
+		ld l, a
+		ld h, 4
+		call NGN_TEXT_POSITION
 		pop hl
 		push hl
 		ld a, [hl]						; Global drive index
@@ -149,58 +151,40 @@ FDD_SELECT_DRIVE_SCREEN:
 		ld a, $3A						; ':'
 		call $00A2
 
+		; Col 12: Controller Slot ("P-S")
+		ld a, [(NGN_RAM_BUFFER + FDD_TEMP_VAL)]
+		ld l, a
+		ld h, 12
+		call NGN_TEXT_POSITION
 		pop hl
 		push hl
 		inc hl
-		ld c, [hl]						; Slot ID
-		inc hl
-		ld b, [hl]						; Local drive index
-
-		push bc
-		ld h, 12
-		pop de
-		pop af
-		pop bc
-		push bc
+		ld a, [hl]						; Slot ID (ExxxSSPP)
 		push af
-		push de
-		ld a, FDDTEST_SEL_Y_START
-		add a, c
-		ld l, a
-		call NGN_TEXT_POSITION
-
-		pop de							; E = Slot ID, D = Local index
-		push de
-		ld a, e
 		and $03
 		add a, $30
 		call $00A2
 		ld a, $2D						; '-'
 		call $00A2
-		pop de
-		push de
-		ld a, e
+		pop af
 		srl a
 		srl a
 		and $03
 		add a, $30
 		call $00A2
 
-		pop de
-		pop hl
-		pop bc
-		push bc
-		push hl
-		push de
-		ld h, 20
-		ld a, FDDTEST_SEL_Y_START
-		add a, c
+		; Col 20: Local unit ("UNIT n")
+		ld a, [(NGN_RAM_BUFFER + FDD_TEMP_VAL)]
 		ld l, a
+		ld h, 20
 		call NGN_TEXT_POSITION
 		ld hl, TEXT_FDD_SEL_UNIT
 		call NGN_TEXT_PRINT
-		pop de
-		ld a, d
+		pop hl
+		push hl
+		inc hl
+		inc hl
+		ld a, [hl]						; Local drive index
 		add a, $30
 		call $00A2
 
@@ -663,14 +647,27 @@ FDD_TEST_WRITE_VERIFY:
 	jp c, @@WR_STEP1_FAIL
 	call FDD_UPDATE_MEDIA_HDR
 
-	; Target = TOTAL_SECS - 1 (last logical sector)
+	; Reject invalid / non-floppy volumes (TOTAL_SECS == 0 or > 2880)
 	ld hl, [(NGN_RAM_BUFFER + FDD_TOTAL_SECS)]
 	ld a, h
 	or l
-	jr z, @@TGT_ZERO
+	jr z, @@WR_BAD_GEOM
+	ld de, 2881
+	or a
+	sbc hl, de
+	jr nc, @@WR_BAD_GEOM
+
+	; Target = TOTAL_SECS - 1 (last logical sector)
+	ld hl, [(NGN_RAM_BUFFER + FDD_TOTAL_SECS)]
 	dec hl
-	@@TGT_ZERO:
 	ld [(NGN_RAM_BUFFER + FDD_CURR_SEC)], hl
+	jr @@WR_START_BK
+
+	@@WR_BAD_GEOM:
+	ld a, $0C							; Other error (invalid/non-floppy volume size)
+	jp @@WR_STEP1_FAIL
+
+	@@WR_START_BK:
 
 	; Step 1: Backup target sector into FDD_SEC_BUF_A
 	ld hl, $0C0B
@@ -841,9 +838,11 @@ FDD_INSTALL_PROMPT_HOOK:
 	ldir
 
 	ld hl, (NGN_RAM_BUFFER + FDD_PROM_STUB)
-	ld [hl], $E1						; POP HL (discard PROMPT return addr)
+	ld [hl], $33						; INC SP (discard PROMPT return addr LSB)
 	inc hl
-	ld [hl], $C9						; RET directly to Disk-ROM caller
+	ld [hl], $33						; INC SP (discard PROMPT return addr MSB)
+	inc hl
+	ld [hl], $C9						; RET preserving all registers and flags
 
 	ld hl, $F24F
 	ld [hl], $C3						; JP FDD_PROM_STUB

@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;	MSX DIAGNOSTICS
-;	Version 2.0.0
+;	;   Version 2.0.3
 ;	ASM Z80 MSX
 ;	Cassette Tests (Azimuth Monitor & Tape BIOS I/O)
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -260,12 +260,13 @@ CAS_AZIMUTH_SAMPLE:
 		out [$A1], a
 		jr @@NEXT_ITER
 
-		; Timing compensation when audio monitor is off
+		; Timing compensation when audio monitor is off (~69T raw / 78T w/ M1)
 		@@SKIP_AUDIO:
 		ld a, 3
 		@@PAD_WAIT:
 			dec a
 			jr nz, @@PAD_WAIT
+		ld a, 0								; 7T pad (do not optimize to XOR A)
 
 		@@NEXT_ITER:
 		dec de

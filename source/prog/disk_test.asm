@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;	MSX DIAGNOSTICS
-;	Version 2.0.0
+;	;   Version 2.0.3
 ;	ASM Z80 MSX
 ;	Disk Surface Test (Sector-level SCANDISK with DEFRAG UI)
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -391,16 +391,24 @@ DSKTEST_WAIT_KEY_ONLY:
 
 ; ----------------------------------------------------------
 ; Computes DSKTEST_SCALE_SECS and DSKTEST_TOTAL_CELLS (<=256)
-; Aligns 1 cell = 1 physical track-side when possible
+; Uses minimum uniform E = ceil(TOTAL_SECS / 256) to maximize grid fill
 ; ----------------------------------------------------------
 DSKTEST_CONFIGURE_SCALE:
 
-	ld a, [(NGN_RAM_BUFFER + FDD_SECS_PER_TRK)]
-	ld e, a								; Candidate sectors per cell
-
-	@@TRY_SCALE:
-	ld d, 0
 	ld hl, [(NGN_RAM_BUFFER + FDD_TOTAL_SECS)]
+	ld e, h								; E = floor(TOTAL_SECS / 256)
+	ld a, l
+	or a
+	jr z, @@SCALE_READY
+	inc e								; Round up when low byte != 0
+	@@SCALE_READY:
+	ld a, e
+	or a
+	jr nz, @@CALC_CELLS
+	inc e								; Safety floor: at least 1 sector/cell
+
+	@@CALC_CELLS:
+	ld d, 0
 	ld bc, $0000						; BC = ceil(TOTAL_SECS / E)
 	@@DIV_LOOP:
 		ld a, h
@@ -412,23 +420,6 @@ DSKTEST_CONFIGURE_SCALE:
 		jr nc, @@DIV_LOOP
 
 	@@DIV_DONE:
-	; Check if BC <= 256 ($0100)
-	ld a, b
-	or a
-	jr z, @@SCALE_OK
-	cp 1
-	jr nz, @@GROW_SCALE
-	ld a, c
-	or a
-	jr z, @@SCALE_OK
-
-	@@GROW_SCALE:
-	ld a, [(NGN_RAM_BUFFER + FDD_SECS_PER_TRK)]
-	add a, e
-	ld e, a
-	jr @@TRY_SCALE
-
-	@@SCALE_OK:
 	ld a, e
 	ld [(NGN_RAM_BUFFER + DSKTEST_SCALE_SECS)], a
 	ld [(NGN_RAM_BUFFER + DSKTEST_TOTAL_CELLS)], bc
@@ -495,6 +486,7 @@ DSKTEST_SCAN_CURRENT_CELL:
 		or a
 		ret z
 
+		; Max batch = 3 sectors (1536B spans FDD_SEC_BUF_A..C, $200-$7FF end of pool)
 		cp 4
 		jr c, @@CNT_OK
 		ld a, 3

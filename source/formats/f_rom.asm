@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.2
+;   Version 2.0.3
 ;	ASM Z80 MSX
 ;	Directivas de compilacion para ROM de 32kb
 ;

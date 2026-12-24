@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;	MSX DIAGNOSTICS
-;	Version 2.0.0
+;	;   Version 2.0.3
 ;	ASM Z80 MSX
 ;	Non-destructive RAM Test (DEFRAG dynamic scaling)
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -977,11 +977,9 @@ RAMTEST_DETECT_P3_MAPPER_SEG:
 
 	di
 
-	in a, [$FC]
-	cp $FF
-	jr nz, @@FC_OK
-	ld a, $03
-	@@FC_OK:
+	ld c, $FC								; Probe Page 0 mapper port ($FC)
+	ld d, $03								; Standard MSX fallback if write-only
+	call RAMTEST_SAVE_MAPPER_PORT
 	ld [(NGN_RAM_BUFFER + $19)], a
 
 	xor a									; Prepare Page 0 subslot
@@ -1064,6 +1062,36 @@ RAMTEST_P3_DETECT_STUB_END:
 
 
 ; ----------------------------------------------------------
+; Probes mapper port C ($FC/$FD) for true readback (expects DI)
+; Output: A = original segment if readable, else fallback D ($03/$02)
+; Tolerates partial readback where unused upper bits read as 1
+; Modifies: AF, B, E
+; ----------------------------------------------------------
+RAMTEST_SAVE_MAPPER_PORT:
+
+	in a, [c]
+	ld b, a									; B = candidate saved value
+	xor a
+	out [c], a
+	in a, [c]
+	ld e, a									; E = readback after writing 0
+	and $03
+	jr nz, @@MP_WRITE_ONLY
+	ld a, 1
+	out [c], a
+	in a, [c]								; A = readback after writing 1
+	xor e									; Only bit 0 may differ
+	cp 1
+	jr nz, @@MP_WRITE_ONLY
+	ld a, b									; Readable port: keep original value
+	ret
+	@@MP_WRITE_ONLY:
+	ld a, d									; Write-only port: use MSX default
+	ret
+
+
+
+; ----------------------------------------------------------
 ; Tests a dynamically scaled Memory Mapper cell (256B..16KB)
 ; ----------------------------------------------------------
 RAMTEST_TEST_MAPPER_CELL:
@@ -1131,23 +1159,19 @@ RAMTEST_TEST_MAPPER_CELL:
 		djnz @@P3_CELL_LOOP
 	ret
 
-	; Map segment into Page 1 ($4000-$7FFF)
+	; Map segment into Page 1 ($4000-$7FFF) only during each chunk test
 	@@TEST_VIA_P1:
 	ld a, h
 	or $40
 	ld h, a
 
 	di
-	in a, [$FD]
-	cp $FF
-	jr nz, @@SAVE_FD
-	ld a, $02
-	@@SAVE_FD:
+	ld c, $FD								; Probe Page 1 mapper port ($FD)
+	ld d, $02								; Standard MSX fallback if write-only
+	call RAMTEST_SAVE_MAPPER_PORT
 	ld [(NGN_RAM_BUFFER + $19)], a
+	out [$FD], a							; Restore baseline $FD before UI calls
 	ei
-
-	ld a, [(NGN_RAM_BUFFER + RAMTEST_ACTIVE_SEG)]
-	out [$FD], a
 
 	ld a, [(NGN_RAM_BUFFER + RAMTEST_CHUNKS_PER_CELL)]
 	ld b, a
@@ -1155,18 +1179,20 @@ RAMTEST_TEST_MAPPER_CELL:
 		push bc
 		push hl
 		ld [(NGN_RAM_BUFFER + RAMTEST_CURR_ADDR)], hl
-		call RAMTEST_PRINT_STATUS_SCAN
+		call RAMTEST_PRINT_STATUS_SCAN		; Runs with baseline $FD intact
+		di
+		ld a, [(NGN_RAM_BUFFER + RAMTEST_ACTIVE_SEG)]
+		out [$FD], a
 		call RAMTEST_TEST_CHUNK_P012
+		di
+		ld a, [(NGN_RAM_BUFFER + $19)]
+		out [$FD], a						; Restore baseline $FD immediately
+		ei
 		pop hl
 		pop bc
 		ld de, [(NGN_RAM_BUFFER + RAMTEST_CHUNK_SIZE)]
 		add hl, de
 		djnz @@P1_CELL_LOOP
-
-	di
-	ld a, [(NGN_RAM_BUFFER + $19)]
-	out [$FD], a
-	ei
 	ret
 
 
@@ -1395,6 +1421,8 @@ RAMTEST_RESTORE_SUBSLOT_P012:
 ; ----------------------------------------------------------
 RAMTEST_TEST_CHUNK_BIOS_FALLBACK:
 
+	di
+
 	ld hl, [(NGN_RAM_BUFFER + RAMTEST_CURR_ADDR)]
 	ld de, [(NGN_RAM_BUFFER + RAMTEST_CHUNK_SIZE)]
 
@@ -1474,6 +1502,86 @@ RAMTEST_TEST_CHUNK_BIOS_FALLBACK:
 		or e
 		jp nz, @@BYTE_LOOP
 
+	ld a, [(NGN_RAM_BUFFER + RAMTEST_MODE)]
+	or a
+	jp z, @@FB_EXIT
+
+	; Exhaustive mode: chunk-level L^H pass for address-line shorts (P1/P2 only)
+	ld hl, [(NGN_RAM_BUFFER + RAMTEST_CURR_ADDR)]
+	ld de, [(NGN_RAM_BUFFER + RAMTEST_CHUNK_SIZE)]
+	ld ix, (NGN_RAM_BUFFER + RAMTEST_BACKUP_BUF)
+	@@FB_LH_BK:
+		push de
+		ld a, [(NGN_RAM_BUFFER + RAMTEST_SLOT_ID)]
+		call $000C							; RDSLT (preserves HL, IX)
+		pop de
+		ld [ix+0], a
+		inc ix
+		inc hl
+		dec de
+		ld a, d
+		or e
+		jr nz, @@FB_LH_BK
+
+	ld hl, [(NGN_RAM_BUFFER + RAMTEST_CURR_ADDR)]
+	ld de, [(NGN_RAM_BUFFER + RAMTEST_CHUNK_SIZE)]
+	@@FB_LH_FILL:
+		push de
+		ld a, l
+		xor h
+		ld e, a
+		ld a, [(NGN_RAM_BUFFER + RAMTEST_SLOT_ID)]
+		call $0014							; WRSLT (preserves HL)
+		pop de
+		inc hl
+		dec de
+		ld a, d
+		or e
+		jr nz, @@FB_LH_FILL
+
+	ld hl, [(NGN_RAM_BUFFER + RAMTEST_CURR_ADDR)]
+	ld de, [(NGN_RAM_BUFFER + RAMTEST_CHUNK_SIZE)]
+	@@FB_LH_VER:
+		push de
+		ld a, [(NGN_RAM_BUFFER + RAMTEST_SLOT_ID)]
+		call $000C							; RDSLT (preserves HL)
+		pop de
+		ld b, a								; B = read byte
+		ld a, l
+		xor h								; A = expected (L^H)
+		cp b
+		jr z, @@FB_LH_VER_OK
+		push hl
+		push de
+		ld d, a								; D = written (expected)
+		ld e, b								; E = read
+		call (NGN_RAM_BUFFER + RAMTEST_LOG_ERR_ADDR)
+		pop de
+		pop hl
+		@@FB_LH_VER_OK:
+		inc hl
+		dec de
+		ld a, d
+		or e
+		jr nz, @@FB_LH_VER
+
+	ld hl, [(NGN_RAM_BUFFER + RAMTEST_CURR_ADDR)]
+	ld de, [(NGN_RAM_BUFFER + RAMTEST_CHUNK_SIZE)]
+	ld ix, (NGN_RAM_BUFFER + RAMTEST_BACKUP_BUF)
+	@@FB_LH_REST:
+		push de
+		ld e, [ix+0]
+		ld a, [(NGN_RAM_BUFFER + RAMTEST_SLOT_ID)]
+		call $0014							; WRSLT (preserves HL, IX)
+		pop de
+		inc ix
+		inc hl
+		dec de
+		ld a, d
+		or e
+		jr nz, @@FB_LH_REST
+
+	@@FB_EXIT:
 	ei
 	ret
 
@@ -1642,8 +1750,215 @@ RAMTEST_TEST_CHUNK_P3:
 	@@P3_EXIT_SYS:
 	ld a, b
 	out [$A8], a
+
+	; Exhaustive L^H chunk pass only on INACTIVE Page 3 slots/subslots
+	; (active Page 3 holds NGN_RAM_BUFFER, stack and BIOS work area)
+	ld a, [(NGN_RAM_BUFFER + RAMTEST_MODE)]
+	or a
+	jp z, @@P3_LH_SKIP
+	ld a, b
+	cp c
+	jr nz, @@P3_DO_LH						; Different primary slot -> safe
+	ld a, d
+	or a
+	jp z, @@P3_LH_SKIP						; Same non-expanded slot -> active P3
+	ld a, h
+	cp l
+	jp z, @@P3_LH_SKIP						; Same expanded subslot -> active P3
+
+	@@P3_DO_LH:
+	; Shadow regs: B=sys $A8, C=tgt $A8, D=$80/0, H=sys [$FFFF], L=tgt [$FFFF]
+	exx
+	ld hl, [(NGN_RAM_BUFFER + RAMTEST_CURR_ADDR)]
+	ld bc, [(NGN_RAM_BUFFER + RAMTEST_CHUNK_SIZE)]
+	ld a, h
+	add a, b
+	jr nz, @@P3_LH_LEN_OK
+	dec bc									; Omit $FFFF when chunk hits top of P3
+	@@P3_LH_LEN_OK:
+	push hl
+	push bc									; Save [addr, len] on active P3 stack
+
+	; 1. Backup target P3 chunk into active P3 BACKUP_BUF
+	ld ix, (NGN_RAM_BUFFER + RAMTEST_BACKUP_BUF)
+	@@P3_LH_BK:
+		exx									; Enter target P3
+		ld a, c
+		out [$A8], a
+		ld a, d
+		or a
+		jr z, @@P3_LH_BK_RD
+		ld a, l
+		ld [$FFFF], a
+		@@P3_LH_BK_RD:
+		exx
+		ld e, [hl]
+		exx									; Return to active P3
+		ld a, d
+		or a
+		jr z, @@P3_LH_BK_SYS
+		ld a, h
+		ld [$FFFF], a
+		@@P3_LH_BK_SYS:
+		ld a, b
+		out [$A8], a
+		exx
+		ld [ix+0], e
+		inc ix
+		inc hl
+		dec bc
+		ld a, b
+		or c
+		jr nz, @@P3_LH_BK
+
+	; 2. Fill target P3 chunk with L^H
+	pop bc
+	pop hl
+	push hl
+	push bc
+	exx										; Enter target P3
+	ld a, c
+	out [$A8], a
+	ld a, d
+	or a
+	jr z, @@P3_LH_FILL_GO
+	ld a, l
+	ld [$FFFF], a
+	@@P3_LH_FILL_GO:
+	exx
+	@@P3_LH_FILL:
+		ld a, l
+		xor h
+		ld [hl], a
+		inc hl
+		dec bc
+		ld a, b
+		or c
+		jr nz, @@P3_LH_FILL
+
+	; Restore active P3 before popping [addr, len]
+	exx
+	ld a, d
+	or a
+	jr z, @@P3_LH_F_SYS
+	ld a, h
+	ld [$FFFF], a
+	@@P3_LH_F_SYS:
+	ld a, b
+	out [$A8], a
+	exx
+	pop bc
+	pop hl
+	push hl
+	push bc
+
+	; 3. Verify target P3 chunk against L^H
+	exx										; Enter target P3
+	ld a, c
+	out [$A8], a
+	ld a, d
+	or a
+	jr z, @@P3_LH_VER_GO
+	ld a, l
+	ld [$FFFF], a
+	@@P3_LH_VER_GO:
+	exx
+	@@P3_LH_VER:
+		ld a, [RAMTEST_BUS_ZERO_ROM]
+		ld a, [hl]
+		ld e, a								; E = read byte
+		ld a, l
+		xor h								; A = expected (L^H)
+		cp e
+		jr z, @@P3_LH_VER_OK
+		exx									; Return to active P3 before logging
+		ld e, a								; Save expected in unused E'
+		ld a, d
+		or a
+		jr z, @@P3_LH_E_SYS
+		ld a, h
+		ld [$FFFF], a
+		@@P3_LH_E_SYS:
+		ld a, b
+		out [$A8], a
+		ld a, e
+		exx
+		ld d, a								; D = expected (L^H), E = read
+		push hl
+		push bc
+		push ix
+		call (NGN_RAM_BUFFER + RAMTEST_LOG_ERR_ADDR)
+		pop ix
+		pop bc
+		pop hl
+		exx									; Re-enter target P3
+		ld a, c
+		out [$A8], a
+		ld a, d
+		or a
+		jr z, @@P3_LH_E_RE
+		ld a, l
+		ld [$FFFF], a
+		@@P3_LH_E_RE:
+		exx
+		@@P3_LH_VER_OK:
+		inc hl
+		dec bc
+		ld a, b
+		or c
+		jr nz, @@P3_LH_VER
+
+	; Restore active P3 before popping [addr, len]
+	exx
+	ld a, d
+	or a
+	jr z, @@P3_LH_V_SYS
+	ld a, h
+	ld [$FFFF], a
+	@@P3_LH_V_SYS:
+	ld a, b
+	out [$A8], a
+	exx
+	pop bc
+	pop hl
+
+	; 4. Restore target P3 chunk from active P3 BACKUP_BUF
+	ld ix, (NGN_RAM_BUFFER + RAMTEST_BACKUP_BUF)
+	@@P3_LH_REST:
+		ld e, [ix+0]
+		exx									; Enter target P3
+		ld a, c
+		out [$A8], a
+		ld a, d
+		or a
+		jr z, @@P3_LH_RS_WR
+		ld a, l
+		ld [$FFFF], a
+		@@P3_LH_RS_WR:
+		exx
+		ld [hl], e
+		exx									; Return to active P3
+		ld a, d
+		or a
+		jr z, @@P3_LH_RS_SYS
+		ld a, h
+		ld [$FFFF], a
+		@@P3_LH_RS_SYS:
+		ld a, b
+		out [$A8], a
+		exx
+		inc ix
+		inc hl
+		dec bc
+		ld a, b
+		or c
+		jr nz, @@P3_LH_REST
+	jr @@P3_LH_DONE
+
+	@@P3_LH_SKIP:
 	exx
 
+	@@P3_LH_DONE:
 	ei
 	ret
 
@@ -1652,6 +1967,8 @@ RAMTEST_TEST_CHUNK_P3:
 ; ----------------------------------------------------------
 ; Relocatable stub executed from NGN_RAM_BUFFER (Page 3)
 ; NOTE: Use ONLY relative jumps (JR/DJNZ) inside the stub.
+; NOTE: Max size MUST stay <= $140 (320 bytes: $240-$37F)
+;       to avoid overwriting RAMTEST_LOG_ERR_ADDR ($380).
 ; ----------------------------------------------------------
 RAMTEST_STUB_START:
 

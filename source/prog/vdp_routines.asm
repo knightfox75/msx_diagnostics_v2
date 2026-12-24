@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.2
+;   Version 2.0.3
 ;	ASM Z80 MSX
 ;	Rutinas del VDP
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -178,6 +178,7 @@ FUNCTION_VDP_IDENTIFY_VDP_TYPE:
 
 	; Son 60hz?
 	ld hl, $06EE		; Numero de ciclos superior a 60hz, pero inferior a 50hz
+	or a				; Clear CF explicitly before 16-bit subtract
 	sbc hl, de			; (en medio de los dos, 1774 ciclos del bucle)
 	jr c, @@HZ50
 	xor a
@@ -429,7 +430,7 @@ FUNCTION_VDP_DETECT_VRAM:
 	call @@VDP_SET_BANK
 	call @@VDP_READ_BYTE
 	cp $55
-	jp nz, @@V99_RESTORE_B0
+	jp nz, @@V99_RESTORE_PROBE
 
 	ld e, $AA
 	call @@VDP_WRITE_BYTE
@@ -442,7 +443,7 @@ FUNCTION_VDP_DETECT_VRAM:
 	call @@VDP_SET_BANK
 	call @@VDP_READ_BYTE
 	cp $AA
-	jp nz, @@V99_RESTORE_B0
+	jp nz, @@V99_RESTORE_PROBE
 
 	; 128KB verified: restore Bank 4 and keep probing 192KB
 	ld a, [NGN_RAM_BUFFER + 1]
@@ -471,7 +472,7 @@ FUNCTION_VDP_DETECT_VRAM:
 	call @@VDP_SET_MXC
 	call @@VDP_READ_BYTE
 	cp $55
-	jr nz, @@V99_RESTORE_B0
+	jr nz, @@V99_RESTORE_PROBE
 
 	ld e, $AA
 	call @@VDP_WRITE_BYTE
@@ -484,7 +485,7 @@ FUNCTION_VDP_DETECT_VRAM:
 	call @@VDP_SET_MXC
 	call @@VDP_READ_BYTE
 	cp $AA
-	jr nz, @@V99_RESTORE_B0
+	jr nz, @@V99_RESTORE_PROBE
 
 	; 192KB verified: restore Extended Bank 0
 	ld a, [NGN_RAM_BUFFER + 1]
@@ -495,7 +496,11 @@ FUNCTION_VDP_DETECT_VRAM:
 	jr @@V99_RESTORE_B0
 
 	@@V99_FAIL_64K:
-	; Fallback if Bank 3 failed: test 16KB via TMS routine without altering R#14/R#45
+	; Restore Bank 3 before falling back to 16KB TMS probe
+	ld a, [NGN_RAM_BUFFER + 1]
+	ld e, a
+	ld hl, $0000
+	call @@VDP_WRITE_BYTE
 	xor a
 	call @@VDP_SET_BANK
 	ld a, [NGN_RAM_BUFFER]
@@ -503,6 +508,12 @@ FUNCTION_VDP_DETECT_VRAM:
 	ld hl, $0000
 	call @@VDP_WRITE_BYTE
 	jp @@DETECT_TMS9918
+
+	@@V99_RESTORE_PROBE:
+	; Restore active probed bank (Bank 4 or Extended Bank 0) at HL=$0000
+	ld a, [NGN_RAM_BUFFER + 1]
+	ld e, a
+	call @@VDP_WRITE_BYTE
 
 	@@V99_RESTORE_B0:
 	xor a
@@ -584,7 +595,12 @@ FUNCTION_VDP_DETECT_VRAM:
 	ret
 
 	@@PAIR_FAIL:
-	; Failed or mirrored: restore A ($0000) only
+	; Restore B (IX) then A ($0000) so mirrored cases still keep A intact
+	push ix
+	pop hl
+	ld a, [NGN_RAM_BUFFER + 1]
+	ld e, a
+	call @@VDP_WRITE_BYTE
 	ld hl, $0000
 	ld a, [NGN_RAM_BUFFER]
 	ld e, a

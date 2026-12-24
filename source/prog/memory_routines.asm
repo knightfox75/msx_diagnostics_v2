@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.2
+;   Version 2.0.3
 ;	ASM Z80 MSX
 ;	Rutinas de la gestion de memoria
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -198,15 +198,45 @@ FUNCION_MEMORY_GET_SLOT_RAM:
 
 
 ; ----------------------------------------------------------
-; Funcion para detectar la RAM en las
-; paginas 0, 1 y 2 SIN MAPPER
+; Detects non-mapper RAM in Pages 0, 1 and 2 (4KB steps)
+; Guards P1/P2 against active cartridge and MegaROM bank regs
 ; ----------------------------------------------------------
 
 FUNCION_MEMORY_GET_RAM_PAGES012_NO_MAPPER:
 
-	ld hl, $0000		; Direccion inicial de la pagina
+	; Always probe Page 0 ($0000-$3FFF)
+	ld hl, $0000
+	ld b, 4
+	call @@CHECK_4KB_RANGE
+
+	; Skip Pages 1 & 2 on our own active cartridge slot (protects FlashROM)
+	call @@IS_ACTIVE_CART_SLOT
+	ret z
+
+	; Read-only "AB" at $4000 skips both P1 & P2 to avoid MegaROM/SCC regs
+	di
+	ld hl, $4000
+	call @@IS_READONLY_AB_HDR
+	ei
+	ret z
+
+	ld hl, $4000
+	ld b, 4
+	call @@CHECK_4KB_RANGE
+
+	; Guard Page 2 ($8000-$BFFF) against read-only "AB" ROM headers
+	di
+	ld hl, $8000
+	call @@IS_READONLY_AB_HDR
+	ei
+	ret z
+
+	ld hl, $8000
+	ld b, 4
+	; Fall through into @@CHECK_4KB_RANGE
+
+	@@CHECK_4KB_RANGE:
 	ld [MEMORY_PAGE_ADDR], hl
-	ld b, $0C			; Paginas del 0 al 3 en pasos de 4kb (12 X 4)
 
 	@@CHECK_PAGES_LOOP:
 
@@ -254,11 +284,13 @@ FUNCION_MEMORY_GET_RAM_PAGES012_NO_MAPPER:
 		jr @@NEXT_PAGE_CHK
 
 		@@RESTORE_NOT_RAM:
-		pop af						; Restore original byte even on failure
-		ld e, a
+		pop bc						; B = original byte, A = read-back byte
+		cp b
+		jr z, @@NEXT_PAGE_CHK		; Unchanged (ROM/open bus): skip write
+		ld e, b
 		ld a, [MEMORY_SLOT_ID]
 		ld hl, [MEMORY_PAGE_ADDR]
-		call $0014					; Restore via [WRSLT]
+		call $0014					; Restore only if byte actually changed
 
 		@@NEXT_PAGE_CHK:
 		ei							; Re-enable interrupts
@@ -266,13 +298,80 @@ FUNCION_MEMORY_GET_RAM_PAGES012_NO_MAPPER:
 		pop bc						; Restore loop counter
 
 		ld hl, [MEMORY_PAGE_ADDR]
-		ld de, $1000		; Siguiente segmento de 4kb
+		ld de, $1000				; Next 4KB block
 		add hl, de
 		ld [MEMORY_PAGE_ADDR], hl
-		
+
 		djnz @@CHECK_PAGES_LOOP
 
-	; Fin de la funcion
+	ret
+
+
+	; Output: Z=1 if MEMORY_SLOT_ID matches active P1 cartridge slot
+	@@IS_ACTIVE_CART_SLOT:
+	call RSLREG						; A = primary slot register ($A8)
+	rrca
+	rrca
+	and $03							; C = active P1 primary slot (0-3)
+	ld c, a
+	ld b, 0
+	ld hl, $FCC1					; [EXPTBL]
+	add hl, bc
+	ld a, [hl]
+	and $80
+	jr z, @@CART_ID_OK
+	or c
+	ld c, a
+	inc hl
+	inc hl
+	inc hl
+	inc hl							; [SLTTBL + primary]
+	ld a, [hl]
+	and $0C
+	or c
+	ld c, a
+	@@CART_ID_OK:
+	ld a, [MEMORY_SLOT_ID]
+	cp c
+	ret
+
+
+	; Output: Z=1 if MEMORY_SLOT_ID has a read-only "AB" header at HL
+	; Expects DI; probes only byte 'A' (avoids MegaROM bank registers)
+	@@IS_READONLY_AB_HDR:
+	push hl
+	ld a, [MEMORY_SLOT_ID]
+	call $000C						; RDSLT [HL]
+	cp $41							; 'A'
+	pop hl
+	jr nz, @@NOT_RO_AB
+	push hl
+	inc hl
+	ld a, [MEMORY_SLOT_ID]
+	call $000C						; RDSLT [HL+1]
+	cp $42							; 'B'
+	pop hl
+	jr nz, @@NOT_RO_AB
+	push hl
+	ld e, $55
+	ld a, [MEMORY_SLOT_ID]
+	call $0014						; WRSLT [HL] = $55
+	pop hl
+	push hl
+	ld a, [MEMORY_SLOT_ID]
+	call $000C						; RDSLT [HL]
+	pop hl
+	cp $55
+	jr nz, @@IS_RO_AB
+	ld e, $41						; Writable RAM holding "AB": restore 'A'
+	ld a, [MEMORY_SLOT_ID]
+	call $0014
+	@@NOT_RO_AB:
+	ld a, 1
+	or a							; Z = 0 (not read-only ROM)
+	ret
+	@@IS_RO_AB:
+	xor a							; Z = 1 (read-only ROM -> skip)
 	ret
 
 
@@ -653,15 +752,13 @@ FUNCION_MEMORY_GET_RAM_IN_MAPPER:
 	ld hl, $0000
 	ld [(NGN_RAM_BUFFER + MEMORY_MAPPER_TOTAL_PAGES)], hl 
 
-	; Deshabilita las interrupciones
+	; Disable interrupts
 	di
 
-	; Guarda el segmento actual del mapper en pagina 0 (usa $03 si es solo escritura)
-	in a, [MEMORY_MAPPER_TEST_PORT]
-	cp $FF
-	jr nz, @@SAVE_MAPPER_PORT
-	ld a, $03
-	@@SAVE_MAPPER_PORT:
+	; Save current Page 0 mapper segment (fallback $03 if write-only)
+	ld c, MEMORY_MAPPER_TEST_PORT
+	ld d, $03
+	call RAMTEST_SAVE_MAPPER_PORT
 	push af
 
 	; Paso 1 - Copia de seguridad de los bytes a analizar de cada segmento

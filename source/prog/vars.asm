@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.2
+;   Version 2.0.3
 ;   ASM Z80 MSX
 ;   Declaracion de variables
 ;   (C) 2027 Cesar Rincon "NightFox"

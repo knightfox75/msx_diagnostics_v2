@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.2
+;   Version 2.0.3
 ;   ASM Z80 MSX
 ;   Definicion de constantes
 ;   (C) 2027 Cesar Rincon "NightFox"
@@ -122,6 +122,7 @@ SYS_INFO_KB         .EQU    $82         ; Layout de teclado     (Puntero de text
 SYS_INFO_VRAM       .EQU    $84         ; VRAM                  (BCD)                   2 bytes
 SYS_INFO_VDP        .EQU    $86         ; VDP                   (Puntero de texto)      2 bytes
 SYS_INFO_HZ         .EQU    $88         ; HZ de refresco        (Puntero de texto)      2 bytes
+SYS_INFO_RTC_TICK   .EQU    $8A         ; RTC poll countdown    (Frame counter)         1 byte
 
 SYS_INFO_RAM_PAGES_TEXT_POS     .EQU    $100        ; Posicion de escritura     2 bytes
 
@@ -422,7 +423,7 @@ FDD_DRIVE_LIST                  .EQU    $28         ; 8 drives x 3 bytes = 24 by
 FDD_DPB_BUF                     .EQU    $40         ; 24-byte writable DPB scratch ($40-$57)
 DSKTEST_ERR_LOG                 .EQU    $60         ; 4 x 5 = 20 bytes error log ($60-$73)
 FDD_PROM_BACKUP                 .EQU    $74         ; 3-byte backup of $F24F (H.PROM) ($74-$76)
-FDD_PROM_STUB                   .EQU    $77         ; 2-byte Page 3 stub: POP HL / RET ($77-$78)
+FDD_PROM_STUB                   .EQU    $77         ; 3-byte Page 3 stub: INC SP / INC SP / RET ($77-$79)
 
 FDD_SEC_BUF_A                   .EQU    $200        ; 512B sector buffer A / batch sec 0
 FDD_SEC_BUF_B                   .EQU    $400        ; 512B sector buffer B / batch sec 1

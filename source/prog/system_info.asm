@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;   MSX DIAGNOSTICS
-;   Version 2.0.2
+;   Version 2.0.3
 ;	ASM Z80 MSX
 ;	Informacion del sistema
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -594,8 +594,11 @@ FUNCTION_SYSTEM_INFO:
 
 
 	; ----------------------------------------------------------
-	; 		Muestra la pagina
+	; Draw initial RTC values before enabling display
 	; ----------------------------------------------------------
+	call @@RTC_READ
+	ld a, 30
+	ld [(NGN_RAM_BUFFER + SYS_INFO_RTC_TICK)], a	; Frame countdown for RTC polling
 
 	; Ejecuta la rutina [ENASCR] para habilitar la pantalla
 	call $0044
@@ -623,8 +626,14 @@ FUNCTION_SYSTEM_INFO:
 		and $02								; Detecta "KEY DOWN"
 		ret nz								; Vuelve al menu principal
 
-		; Lectura del RTC
+		; Update RTC every 30 frames (~0.5s @ 60Hz / 0.6s @ 50Hz)
+		ld a, [(NGN_RAM_BUFFER + SYS_INFO_RTC_TICK)]
+		dec a
+		jr nz, @@RTC_WAIT
 		call @@RTC_READ
+		ld a, 30
+		@@RTC_WAIT:
+		ld [(NGN_RAM_BUFFER + SYS_INFO_RTC_TICK)], a
 
 		; Wait for VDP VSYNC
 		call NGN_SYSTEM_WAIT_VSYNC

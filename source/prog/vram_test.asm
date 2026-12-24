@@ -1,7 +1,7 @@
 ;***********************************************************
 ;
 ;	MSX DIAGNOSTICS
-;	Version 2.0.0
+;	;   Version 2.0.3
 ;	ASM Z80 MSX
 ;	Non-destructive VRAM Test (DEFRAG dynamic scaling)
 ;	(C) 2027 Cesar Rincon "NightFox"
@@ -891,8 +891,8 @@ VRAMTEST_PASS_ADDR_LH:
 
 
 ; ----------------------------------------------------------
-; Low-level VDP setup helpers (DI, 3.58 MHz, >50 T-states safe)
-; Preserve B, DE, HL, IX
+; Low-level VDP register helpers (DI, 3.58 MHz, >50 T-states safe)
+; Modifies: AF, BC, D (preserves E, HL, IX)
 ; ----------------------------------------------------------
 VRAMTEST_SET_BANK:
 	ld b, a
@@ -918,6 +918,7 @@ VRAMTEST_WRITE_REG:
 
 ; Sets VDP address HL for READ; returns C = read data port ($98)
 ; Waits > 70 T-states before returning so first IN is safe
+; Preserves B, DE, HL, IX
 VRAMTEST_SETUP_READ:
 	ld a, [(NGN_RAM_BUFFER + VRAMTEST_VDP_WR_CTRL)]
 	ld c, a

@@ -29,3 +29,90 @@ Version 2.0.2 (2026-12-23)
 --------------------------------------------------------------------------------
 
 - ROM recompiled with the lastest MSX N'gine (v1.0.2).
+
+
+
+--------------------------------------------------------------------------------
+Version 2.0.3 (2026-12-24)
+--------------------------------------------------------------------------------
+
+General:
+- Synchronized source file version headers to v2.0.3.
+- Defined SYS_INFO_RTC_TICK ($8A) in prog/consts.asm.
+- Compiled using lastest MSX N'gine (v1.0.3).
+
+Disk Surface Test (prog/disk_test.asm):
+- Replaced track-multiple grid scaling in DSKTEST_CONFIGURE_SCALE with dynamic
+  uniform scaling: E = ceil(TOTAL_SECS / 256) (minimum 1 sector/cell).
+  Improves 32x8 DEFRAG grid utilization across standard floppy formats:
+    * 160KB (320 sec)  : 2 sec/cell  -> 160 cells (5.00 rows, was 40)
+    * 180KB (360 sec)  : 2 sec/cell  -> 180 cells (5.63 rows, was 40)
+    * 320KB (640 sec)  : 3 sec/cell  -> 214 cells (6.69 rows, was 80)
+    * 360KB (720 sec)  : 3 sec/cell  -> 240 cells (7.50 rows, was 80)
+    * 720KB (1440 sec) : 6 sec/cell  -> 240 cells (7.50 rows, was 160)
+    * 1.2MB (2400 sec) : 10 sec/cell -> 240 cells (7.50 rows, was 160)
+    * 1.44MB (2880 sec): 12 sec/cell -> 240 cells (7.50 rows, was 160)
+  Maintains exact batch-of-3 alignment on 360KB/720KB/1.44MB disks and exact
+  track/side reporting via FDD_SECS_PER_TRK.
+- Documented the exact 1536-byte pool boundary (FDD_SEC_BUF_A..C, $200-$7FF)
+  for the maximum 3-sector DSKIO read batch.
+
+Floppy Drive Test (prog/floppy_test.asm, prog/consts.asm):
+- Hardened FDD_TEST_WRITE_VERIFY to reject invalid/non-floppy volume sizes
+  (TOTAL_SECS == 0 or > 2880) with error $0C instead of falling back to
+  sector 0 (boot sector).
+- Changed the H.PROM ($F24F) bypass stub in FDD_INSTALL_PROMPT_HOOK from
+  POP HL / RET (2 bytes) to INC SP / INC SP / RET (3 bytes, $77-$79) so all
+  CPU registers and flags are preserved per the MSX Datapack H.PROMPT spec.
+- Updated FDD_PROM_STUB comment in prog/consts.asm to reflect the 3-byte stub.
+- Simplified FDD_SELECT_DRIVE_SCREEN (@@PRINT_LOOP) by caching the screen row
+  in FDD_TEMP_VAL and removing convoluted cross-register push/pop shuffling.
+
+RAM Test (prog/ram_test.asm):
+- Added RAMTEST_SAVE_MAPPER_PORT to verify real readback on Memory Mapper ports
+  $FC/$FD (tolerating unused high bits reading as 1) and fall back to standard
+  MSX defaults ($03 for Page 0, $02 for Page 1) on write-only mappers.
+- Isolated Page 1 mapper switching in RAMTEST_TEST_MAPPER_CELL (@@TEST_VIA_P1)
+  so baseline $FD is restored before UI calls (RAMTEST_PRINT_STATUS_SCAN) run
+  with interrupts enabled.
+- Added explicit DI at entry to RAMTEST_TEST_CHUNK_BIOS_FALLBACK.
+- Added chunk-level L^H address-line pattern pass in Exhaustive mode for:
+    * RAMTEST_TEST_CHUNK_BIOS_FALLBACK (Pages 1 and 2).
+    * RAMTEST_TEST_CHUNK_P3 on inactive Page 3 slots/subslots (active Page 3
+      is skipped to protect NGN_RAM_BUFFER, stack, and BIOS work area).
+- Documented the $140-byte (320B, $240-$37F) maximum size budget for the
+  relocatable Page 3 test stub.
+
+Memory Detection (prog/memory_routines.asm):
+- Hardened FUNCION_MEMORY_GET_RAM_PAGES012_NO_MAPPER for real hardware:
+    * Skips Pages 1 and 2 on the active cartridge slot (protects FlashROM).
+    * Probes writability of byte 'A' when an "AB" ROM header is detected at
+      $4000 (skipping P1 and P2 if read-only to avoid MegaROM/SCC bank-switch
+      registers in $5000-$BFFF) and at $8000 (skipping P2 if read-only).
+    * Restores 'A' if the "AB" bytes reside in writable RAM and continues.
+    * Skips bogus restore WRSLT calls in @@RESTORE_NOT_RAM when the read-back
+      byte did not change from the original value.
+- Reused RAMTEST_SAVE_MAPPER_PORT in FUNCION_MEMORY_GET_RAM_IN_MAPPER to handle
+  write-only $FC ports returning non-$FF open-bus values.
+
+VDP & VRAM Test (prog/vdp_routines.asm, prog/vram_test.asm):
+- Added explicit OR A before SBC HL, DE in @@GET_VDP_HZ.
+- Updated FUNCTION_VDP_DETECT_VRAM (@@DETECT_V99XX) to restore the original
+  byte of Bank 3, Bank 4, and Extended Bank 0 even when a probe fails.
+- Updated @@PROBE_PAIR_NO_MIRROR (@@PAIR_FAIL) to restore address B (IX) before
+  address A ($0000), matching the passing path.
+- Moved the misplaced "; Preserve B, DE, HL, IX" comment from VRAMTEST_SET_BANK
+  to VRAMTEST_SETUP_READ / VRAMTEST_SETUP_WRITE and documented
+  "Modifies: AF, BC, D" on the VDP register helpers.
+
+Cassette Azimuth Monitor (prog/cassette_test.asm):
+- Equalized loop timing in CAS_AZIMUTH_SAMPLE when AUDIO_MON is OFF by adding a
+  7T pad (LD A, 0), matching the ~69T raw / ~78T (with M1 waits) average cycle
+  cost of the AUDIO_MON ON path.
+
+System Info (prog/system_info.asm):
+- Performed initial @@RTC_READ before ENASCR so date and time appear on the
+  first visible frame.
+- Throttled RTC polling inside the main loop to once every 30 frames (~0.5s at
+  60Hz / ~0.6s at 50Hz) using SYS_INFO_RTC_TICK, reducing EXTROM -> REDCLK
+  inter-slot calls by 30x.
